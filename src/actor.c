@@ -219,6 +219,9 @@ static void draw_frame(unsigned bank_id,unsigned frame,int center,int dy,bool mi
  * tools/export_soldier_sprites.py). Screen y = 248 - original y (+ the
  * camera height applied to every gameplay sprite). */
 static unsigned native_missing_descriptor,native_missing_palette,native_missing_palette_id;static uint32_t native_missing_tag;
+#ifdef MSX_TESTPAD
+static unsigned native_drawn_385;static uint32_t native_drawn_385_tag;
+#endif
 static int native_screen_y(uint16_t projected_y) {
     /* The projected word already includes the scene root (camera height). */
     return MSX_SCREEN_BASE_Y-((int)(int16_t)projected_y-MSX_PROJECTED_BASE_Y);
@@ -244,6 +247,9 @@ static void draw_native_parts(const neo_world_draw_t *d,bool request_only) {
     if (!desc->count) return;   /* the empty descriptor (1C3F06): nothing drawn, no palette asked (the beam 0A1D20 sets none) */
     int palette=scene_native_palette(d->palette);
     if (palette<0) {native_missing_palette++;native_missing_palette_id=d->palette;native_missing_tag=d->descriptor;palette=scene_native_palette(0x20e);}
+#ifdef MSX_TESTPAD
+    else if (d->palette==0x385u) {native_drawn_385++;native_drawn_385_tag=d->descriptor;}   /* diag: soldier charred (04061C) */
+#endif
     if (d->mix_weight) {
         /* 009CCE with no exported mix (the credits): weight 31 or more shows the target; else the two palettes'
          * ROM words (resource 8000 | n of the pack) are mixed for this frame (005EA0, neo_palmix_run.h). */
@@ -955,6 +961,9 @@ void actor_draw(surface_t *surface,joypad_inputs_t input) {
     if (game.dismounts!=old_dismounts) debugf("MSX player left vehicle kind=%u (0C30F0) count=%u\n",game.world.vslots.slot[0].b[0x1d],game.dismounts);
     if (game.mount_stops!=old_mount_stops) debugf("MSX mounted player stopped explicitly at %06lx (untranslated)\n",(unsigned long)game.mount_stop);
     if (game.grenade_stops!=old_grenade_stops) debugf("MSX bomb type %u stopped explicitly (0C4756 entry not ported)\n",game.world.weapons.b[10]);
+#ifdef MSX_TESTPAD
+    if (native_drawn_385) {debugf("MSX DIAG native palette 385 drawn=%u last=%06lX\n",native_drawn_385,(unsigned long)native_drawn_385_tag);native_drawn_385=0;}
+#endif
     if (native_missing_descriptor || native_missing_palette) {
         debugf("MSX native draw missing descriptor=%u palette=%u last=%06lX palette_id=%03X\n",native_missing_descriptor,native_missing_palette,(unsigned long)native_missing_tag,native_missing_palette_id);
         native_missing_descriptor=native_missing_palette=0;

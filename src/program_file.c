@@ -59,7 +59,22 @@ const uint8_t *program_file_rom(uint32_t offset) {
     if (!brom || offset>=bbytes) return NULL;
     uint32_t start=offset&~1u,n=32u;
     if (start+n>bbytes) n=(bbytes-start+1u)&~1u;
+    /* The blobs are read-only: the window is filled from a cache of 64-byte
+     * lines of the cartridge file instead of a synchronous PI DMA per call
+     * (the costliest part of the slow frames, docs/RENDIMIENTO.md). The
+     * bytes returned and the lifetime of every pointer (8 windows in turn)
+     * are the same as with the direct read. */
+    enum { LINE=64, LINES=32 };
+    static uint8_t line[LINES][LINE] __attribute__((aligned(16)));static uint32_t tag[LINES];
     uint8_t *w=window[next++&7u];
-    data_cache_hit_writeback_invalidate(w,sizeof(window[0]));dma_read(w,brom+start,n);
+    for (uint32_t at=start;at<start+n;) {
+        uint32_t li=at/LINE,k=li%LINES,off=at%LINE,take=LINE-off;
+        if (take>start+n-at) take=start+n-at;
+        if (tag[k]!=li+1u) {
+            uint32_t m=LINE;if (li*LINE+m>bbytes) m=(bbytes-li*LINE+1u)&~1u;
+            data_cache_hit_writeback_invalidate(line[k],LINE);dma_read(line[k],brom+li*LINE,m);tag[k]=li+1u;
+        }
+        memcpy(w+(at-start),line[k]+off,take);at+=take;
+    }
     return w+(offset-start);
 }

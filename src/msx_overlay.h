@@ -25,7 +25,7 @@ typedef enum { MSX_MOD_M2PROPS, MSX_MOD_M2TRAPS, MSX_MOD_M2CREATURE, MSX_MOD_M3M
  * that grows raises this to its new size. */
 #define MSX_OVERLAY_BYTES 62480u   /* image head of 76 bytes (15 tick slots, src/msx_overlay.c) since 26-XI; 62432 since the slot 0x38 of 0421E4 reaches the world (its targets 10C..10E are no longer dead code, 20-XI) */
 /* Region 2: exactly the largest mission image (tools/link_overlays.py prints each one's size). */
-#define MSX_OVERLAY_CODE_BYTES 76064u   /* m5code (neo_m5enemy, neo_m5mech, neo_m5props, neo_m5sewer, neo_m5train), 26-XI */
+#define MSX_OVERLAY_CODE_BYTES 76080u   /* m6code (neo_m6enemy, neo_m6props, neo_m4props, neo_m2props: the other missions' modules M6 makes, B92), 28-XI; 76064 (m5code) before */
 #if MSX_OVERLAY
 /* The tick of module `mod` of region 2: from the image there if it carries the module, else the module's own
  * mission's image is copied first; a copy while region 2 code runs is an assertion. */

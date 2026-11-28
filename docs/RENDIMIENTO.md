@@ -1605,3 +1605,53 @@ escena 216 ranuras.
   ya no hay es la tanda de pasos dobles para pagar la deuda.
 - `sim` máximo, sin cambio (1 076 901 µs en m5s2): es la carga del salto de
   misión de la prueba, no juego.
+
+## Coste por paso: superposiciones que se pisaban y lecturas del cartucho (B90/B92, 28-XI, `work-r`)
+
+Perfil por muestreo (sonda temporal, no integrada): un temporizador de 0,5 ms
+guarda el `EPC` del VR4300 y solo se conservan las muestras de los fotogramas
+de más de 15 ms; los PC se resuelven con el ELF y los de la región 2 con el
+ELF de la imagen de la misión. Tres causas, ninguna lógica cambiada:
+
+1. **Región 2 (`msx_overlay_code_region`) intercambiada en cada paso en la M6.**
+   La M6 crea actores de `neo_m4props` (036C58/036D76, etapas 1–2) y de
+   `neo_m2props` (0B83A4, etapa 1) que solo estaban en `m4code`/`m2code`: cada
+   paso copiaba `m4code` (57 KB, ≈ 11 ms) y luego `m6code` (44 KB, ≈ 9 ms).
+   Líneas `MSX OVL n loaded` en ares: 6690 cargas en 300 s de la etapa 2
+   (16 976 en `m6s2end` de la matriz). `m6code` lleva ahora también
+   `neo_m4props` y `neo_m2props` (`tools/link_overlays.py`); la región crece
+   16 bytes (76 080, `MSX_OVERLAY_CODE_BYTES`). Queda `neo_m5enemy` (0901CC,
+   738 cargas en `m6s2end`): no cabe (24 KB).
+2. **`program_file_rom`**: cada lectura de una tabla de `/romblobs.bin` era un
+   DMA síncrono de 32 bytes (`dma_read`, 13–15 % de los fotogramas lentos).
+   Ahora pasa por 32 líneas de 64 bytes; las 8 ventanas devueltas y su vida
+   son las mismas.
+3. **Despacho de `neo_region_tick` / `neo_region_routine`**: ~55 predicados
+   (muchos con búsquedas lineales) por actor y paso (≈ 14 % de los fotogramas
+   lentos). El primer módulo que acepta la etiqueta se memoriza (tabla de 256
+   entradas; los predicados son funciones puras de la etiqueta, mismo orden).
+   `scene_stage_rom` (búsqueda lineal en los blobs de la misión, 2 %) también
+   se memoriza por dirección y se olvida al cambiar de etapa o de datos.
+
+Prueba: las 219 familias de `make check` iguales (PASS, mismas cifras), resto
+de `make check` igual salvo los 2 pasos bloqueados. Caché de escena 216
+ranuras (las tablas de memoria se redujeron para no perder la 216.ª: con
+8 KB de líneas y 4 KB de memo bajaba a 215).
+
+Medidas en ares (`:96`, mando ciego, misma orden; no deterministas, la
+partida difiere):
+
+| prueba | antes | después |
+| --- | --- | --- |
+| M6 etapa 2, 300 s (`--stage 2 … --seconds 300`) | `sim` medio 15 958 µs, `multi` 7171 en 36 ventanas (≈ 200/300), 6690 cargas de región | `sim` medio 2985 µs, `multi` 688 en 57 ventanas (≈ 12/300), 2 cargas |
+| `m5s2` | `sim` medio 2506 µs, `multi` 45 | `sim` medio 2198 µs (1.ª tanda sin la región: 2047), `multi` 85–251 |
+
+En `m5s2` los `multi` que quedan son fotogramas de fondo + carga de recursos
+(`bg` 6–8 ms + `asset` 5–6 ms en el fotograma anterior) y de dibujo de
+actores (`actors` 6–11 ms), no del mundo. `m5s2` acaba a veces en FAIL en las
+dos versiones: el mando ciego pierde la partida (GAME OVER) y el resultado
+depende de la cámara al cortar.
+
+El cartucho de mando por guion (`mslugx-testpad.z64`) no sirve para comparar
+de forma determinista ahora: con el guion añadido pasa de 67 043 328 bytes
+(67 140 520) y ares no arranca (`no test menu`). Pendiente.

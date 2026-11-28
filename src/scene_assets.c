@@ -682,8 +682,9 @@ static const uint8_t *mission_data,*mission_records;static unsigned mission_blob
  * mission's pack holds are read from that pack, right after this block. */
 static unsigned data_lender;static uint32_t data_lent_at,data_lent_bytes;
 static uint32_t rd32(const uint8_t *p) {return (uint32_t)p[0]<<24|(uint32_t)p[1]<<16|(uint32_t)p[2]<<8|p[3];}
+static unsigned stage_rom_gen=1;   /* see scene_stage_rom */
 static void load_mission_data(unsigned programs) {
-    mission_data=NULL;mission_blobs=0;stage_programs=NULL;stage_program_count=0;
+    stage_rom_gen++;mission_data=NULL;mission_blobs=0;stage_programs=NULL;stage_program_count=0;
     if (mission_head.data_length<12u) return;
     uint8_t *d=take(mission_head.data_length+data_lent_bytes);rom_read(d,mission_head.data_offset,mission_head.data_length);
     unsigned version=d[4]<<8|d[5];
@@ -715,8 +716,19 @@ const neo_anim_program_t *scene_stage_program(uint32_t tag) {
     while (lo<hi) {unsigned m=(lo+hi)/2;if (stage_programs[m].tag<tag) lo=m+1; else hi=m;}
     return lo<stage_program_count && stage_programs[lo].tag==tag?&stage_programs[lo].program:NULL;
 }
+/* scene_stage_rom's answers, memoised per address (B92: its scan over the
+ * mission's blobs ran for every ga_rom miss of every actor); forgotten
+ * whenever the stage or the mission data change (stage_rom_gen). */
+static const uint8_t *stage_rom_scan(uint32_t address);
 const uint8_t *scene_stage_rom(uint32_t address) {
     if (!stage_on) return NULL;
+    enum { MEMO=128 };
+    static struct { uint32_t address; unsigned gen; const uint8_t *p; } memo[MEMO];
+    unsigned h=(unsigned)((address*2654435761u)>>25)&(MEMO-1u);
+    if (memo[h].gen!=stage_rom_gen || memo[h].address!=address) {memo[h].address=address;memo[h].gen=stage_rom_gen;memo[h].p=stage_rom_scan(address);}
+    return memo[h].p;
+}
+static const uint8_t *stage_rom_scan(uint32_t address) {
     for (unsigned i=0;i<stage.dynamic_map_count;i++)
         if (address>=stage.dynamic_map_rom[i] && address<stage.dynamic_map_rom[i]+stage.dynamic_map_length[i]) return stage.dynamic_map[i]+(address-stage.dynamic_map_rom[i]);
     for (unsigned i=0;i<mission_blobs;i++) {
@@ -861,7 +873,7 @@ bool scene_stage_load(unsigned index) {
     data_cache_hit_writeback_invalidate(&ps,sizeof(ps));dma_read(&ps,mission_rom+mission_header_bytes+128u*index,sizeof(ps));
     pack_native(&ps,PACK_STAGE_LAYOUT,1);
     /* The previous stage's chunks and tables. */
-    release_reserved();forget_mission_chunks();stage_on=false;mission_chunk_count=0;
+    release_reserved();forget_mission_chunks();stage_on=false;stage_rom_gen++;mission_chunk_count=0;
     unsigned cells=ps.cell_count,images=ps.image_count,grid=(unsigned)ps.columns*ps.rows;
     /* Every table taken below (take), each rounded to 16 bytes; `largest`
      * bounds one table (reserve_slots). */
@@ -1035,10 +1047,10 @@ bool scene_stage_load(unsigned index) {
         .cells=stage_cells,.cell_count=normal,.patch_cells=stage_cells+normal,.patch_cell_count=cells-normal,.patch_count=patches,
         .index_order=order,.index_runs=runs,.strip_items=strip_items,.strip_groups=strip_groups};
     for (unsigned i=0;i<patches;i++) {stage.patch_submap[i]=patch_table[2*i];stage.patch_layer_object[i]=patch_table[2*i+1];}
-    stage.dynamic_map_count=dmaps;
+    stage.dynamic_map_count=dmaps;stage_rom_gen++;
     for (unsigned i=0;i<dmaps;i++) {stage.dynamic_map_rom[i]=recon_dyn[i].rom;stage.dynamic_map_length[i]=(uint16_t)recon_dyn[i].length;stage.dynamic_map[i]=dyn_data[i];}
     memcpy(stage.rules,ps.rules,sizeof(stage.rules));
-    stage_on=true;
+    stage_on=true;stage_rom_gen++;
     /* The stage map, pinned and loaded now (the screen is black). */
     stage_map_first=min_page/8u;stage_map_count=images?max_page/8u-min_page/8u+1u:0;
     map_chunks=0;
@@ -1067,7 +1079,7 @@ bool scene_stage_load(unsigned index) {
 void scene_mission_unload(void) {
     if (!mission_bytes) return;
     quiesce();release_reserved();forget_mission_chunks();scene_prerender_close();
-    stage_on=false;mission_chunk_count=0;mission_bytes=0;mission_chunks=NULL;
+    stage_on=false;stage_rom_gen++;mission_chunk_count=0;mission_bytes=0;mission_chunks=NULL;
     /* Mission 1's map pinned and resident again. */
     map_chunks=0;
     for (unsigned c=0;c<SCENE_CHUNK_COUNT;c++) if (bit_get(map_bits,c)) {bit_put(pinned_bits,c,true);map_chunks++;}

@@ -1168,12 +1168,13 @@ static int run_gactor(tick_t *t,unsigned i) {
     neo_world_t *w=t->w;neo_gactor_t *a=&w->gactors[i];
     uint8_t group=ga_b(a,0x69);
     unsigned before=w->draw_count;
+    unsigned rflags=neo_region_flags(ga_l(a,0));
     t->draw_kind=NEO_WORLD_GACTOR;t->draw_flash=false;t->draw_palette=0;
     /* RAM the Mission 2 boss 026254 reads and writes (neo_m2boss.c): camera
      * 699A, point 69BA, the mission actor's speeds, the tower mode 10C354;
      * one frame per logic update (003B4C). */
 #ifdef MSX_HAS_M3MID
-    bool m3=neo_m3mid_routine(ga_l(a,0));
+    bool m3=(rflags&NEO_REGION_M3MID)!=0;
     if (m3) {
         neo_m3mid_env_t *m=&t->m3mid;
         m->layer=w->m3layer;m->flags959=w->m3layer959;m->draw=g_m3_draw;m->patch=g_m3_patch;m->clear=g_m3_clear;
@@ -1186,7 +1187,7 @@ static int run_gactor(tick_t *t,unsigned i) {
      * +26/+28 and remainders +2A/+2B (neo_layers_*), first sprite +2C =
      * 0x20 and +82 = 0F (run4 RAM 157200..157500, before the boss). */
     /* The Mission 6 last enemy 04153E (neo_m6boss.c) takes the same layer 10D7B6 as its picture. */
-    bool m4=neo_m4boss_routine(ga_l(a,0)) || neo_m6boss_routine(ga_l(a,0));
+    bool m4=(rflags&NEO_REGION_M4M6BOSS)!=0;
     if (m4) {
         if (!w->m4layer_used) {
             const neo_layer_t *l=&w->layers[NEO_LAYER_MID];uint8_t *b=w->m4layer;
@@ -1205,7 +1206,7 @@ static int run_gactor(tick_t *t,unsigned i) {
         t->genv.m4boss=m;
     }
 #endif
-    bool m2=neo_m2boss_routine(ga_l(a,0));
+    bool m2=(rflags&NEO_REGION_M2BOSS)!=0;
     if (m2) {
         neo_m2boss_env_t *m=&t->m2boss;
         m->camera_dy=w->camera_native?w->camera.dy:0;m->point69ba=w->script.w69ba;

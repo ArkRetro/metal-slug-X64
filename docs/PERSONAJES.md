@@ -430,3 +430,13 @@ tools/pack_add_actors.py romfs OUT --scene romfs/scene.pack build/scene_meta.h -
   con Marco). Caché de escena 216–218 ranuras (suelo 208). Queda el FAIL de
   Marco por `189D88` (disparo agachado con la H, `256D52`), pendiente
   aparte desde B84: no tiene captura y no es de este cambio.
+- Prueba con y sin el arreglo (cartucho de pruebas: `actor.c` con
+  `MSX_TESTPAD` escribe `MSX DIAG native palette 385 drawn=N last=DESC`).
+  Sin la `385` (Marco): 118 líneas `missing … palette_id=385` tras `weapon
+  given id=4` (`1600C6`…) y 113 más tras `id=5` (`16026A`…). Con ella:
+  Marco 121 líneas `385 drawn` tras `id=4` y 41 tras `id=5`; Fio 63 y 96; 0
+  `missing`. Las de tras `id=5` son el mismo soldado quemado por la llama
+  del arma 04 que sigue muriendo (los descriptores avanzan, `1600C6` →
+  `16038A`): la H no quema. Que haya o no soldados quemados depende del
+  momento de cada recorrido (en uno de solo Marco no hubo ninguno, con y
+  sin arreglo): no es determinista.

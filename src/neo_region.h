@@ -168,4 +168,8 @@ bool neo_pweapon_routine(uint32_t routine);
 bool neo_pweapon_attacker(uint32_t routine);   /* the C's rows of the player's side (boss hurtboxes) */
 ga_result_t neo_secret_tick(neo_gactor_t *a,neo_genv_t *e);
 bool neo_secret_routine(uint32_t routine);   /* the vehicle 087E36 itself (not its children) */
+/* The world's own tests of a routine label (neo_world.c run_gactor), memoised with the dispatch: neo_m3mid_routine,
+ * neo_m4boss_routine || neo_m6boss_routine, neo_m2boss_routine. */
+enum { NEO_REGION_M3MID=1, NEO_REGION_M4M6BOSS=2, NEO_REGION_M2BOSS=4 };
+unsigned neo_region_flags(uint32_t r);
 #endif

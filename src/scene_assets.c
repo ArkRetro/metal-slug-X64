@@ -1116,7 +1116,17 @@ const scene_native_descriptor_t *scene_native_descriptor(uint32_t tag) {
     }
     return NULL;
 }
+/* scene_native_palette's answers, memoised per resource (B92: two linear
+ * scans per drawn part); forgotten with scene_stage_rom's (stage_rom_gen). */
+static int native_palette_scan(unsigned resource);
 int scene_native_palette(unsigned resource) {
+    enum { MEMO=64 };
+    static struct { unsigned resource,gen; int palette; } memo[MEMO];
+    unsigned h=(unsigned)((resource*2654435761u)>>26)&(MEMO-1u);
+    if (memo[h].gen!=stage_rom_gen || memo[h].resource!=resource) {memo[h].resource=resource;memo[h].gen=stage_rom_gen;memo[h].palette=native_palette_scan(resource);}
+    return memo[h].palette;
+}
+static int native_palette_scan(unsigned resource) {
     for (unsigned i=0;i<sizeof(scene_native_palettes)/sizeof(scene_native_palettes[0]);i++)
         if (scene_native_palettes[i].resource==resource) return scene_native_palettes[i].palette;
     if (stage_on) for (unsigned i=0;i<mission_head.resources;i++) if (stage_resources[i].resource==resource) return stage_resources[i].palette;

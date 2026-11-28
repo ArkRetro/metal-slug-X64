@@ -168,12 +168,18 @@ static unsigned region_classify(uint32_t r) {
     return 0;
 }
 enum { REGION_MEMO=256 };
-static struct { uint32_t r; uint8_t k; } region_memo[REGION_MEMO];
-static unsigned region_kind(uint32_t r) {
+static struct { uint32_t r; uint8_t k,flags; } region_memo[REGION_MEMO];
+static unsigned region_slot(uint32_t r) {
     unsigned h=(unsigned)((r*2654435761u)>>24)&(REGION_MEMO-1u);
-    if (region_memo[h].r!=r+1u) {region_memo[h].r=r+1u;region_memo[h].k=(uint8_t)region_classify(r);}
-    return region_memo[h].k;
+    if (region_memo[h].r!=r+1u) {
+        region_memo[h].r=r+1u;region_memo[h].k=(uint8_t)region_classify(r);
+        region_memo[h].flags=(uint8_t)((neo_m3mid_routine(r)?NEO_REGION_M3MID:0u)|(neo_m4boss_routine(r) || neo_m6boss_routine(r)?NEO_REGION_M4M6BOSS:0u)|
+            (neo_m2boss_routine(r)?NEO_REGION_M2BOSS:0u));
+    }
+    return h;
 }
+static unsigned region_kind(uint32_t r) {return region_memo[region_slot(r)].k;}
+unsigned neo_region_flags(uint32_t r) {return region_memo[region_slot(r)].flags;}
 /* Same set as the chain (the same predicates, OR-ed). */
 bool neo_region_routine(uint32_t r) {return region_kind(r)!=0;}
 ga_result_t neo_region_tick(neo_gactor_t *a,neo_genv_t *e) {

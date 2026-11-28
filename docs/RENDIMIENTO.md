@@ -1646,6 +1646,20 @@ partida difiere):
 | M6 etapa 2, 300 s (`--stage 2 … --seconds 300`) | `sim` medio 15 958 µs, `multi` 7171 en 36 ventanas (≈ 200/300), 6690 cargas de región | `sim` medio 2985 µs, `multi` 688 en 57 ventanas (≈ 12/300), 2 cargas |
 | `m5s2` | `sim` medio 2506 µs, `multi` 45 | `sim` medio 2198 µs (1.ª tanda sin la región: 2047), `multi` 85–251 |
 
+Segunda tanda (`neo_region_flags`: las pruebas de jefe de `run_gactor`
+memorizadas con el despacho; `scene_native_palette` memorizada), matriz en
+ares (todas PASS), frente a la matriz anterior (`mx-rest`, ROM 53 + reloj):
+
+| prueba | `sim` medio antes | después | `multi` por ventana antes | después |
+| --- | --- | --- | --- | --- |
+| `m6s1` | 23 086 µs | 5766 µs | 292 | 87 |
+| `m6s2` | 18 793 µs | 4010 µs | 265 | 22 |
+| `m5s2` | 2506 µs | 1961 µs | 2,5 | 3,8 |
+
+Lo que queda en los fotogramas lentos de la M6 (perfil): ≈ mitad mundo
+(`neo_world_tick`, `neo_kernel_sweep`, `ga_*`) y mitad dibujo (`blit_scaled`,
+`draw_layer_strip`, descompresión de bloques, esperas del RSP del mezclador).
+
 En `m5s2` los `multi` que quedan son fotogramas de fondo + carga de recursos
 (`bg` 6–8 ms + `asset` 5–6 ms en el fotograma anterior) y de dibujo de
 actores (`actors` 6–11 ms), no del mundo. `m5s2` acaba a veces en FAIL en las

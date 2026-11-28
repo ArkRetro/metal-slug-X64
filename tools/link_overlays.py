@@ -49,7 +49,8 @@ OVERLAYS = [('neo_m3boss', 0, ['neo_m3boss']), ('neo_m4boss', 0, ['neo_m4boss'])
             ('m3code', 1, ['neo_m3mid', 'neo_m3veh', 'neo_m3props']),
             ('m4code', 1, ['neo_m4props', 'neo_m4veh', 'neo_m6props']),   # M4 makes 01FECE (neo_m6props)
             ('m5code', 1, ['neo_m5enemy', 'neo_m5mech', 'neo_m5props', 'neo_m5sewer', 'neo_m5train']),
-            ('m6code', 1, ['neo_m6enemy', 'neo_m6props'])]
+            ('m6code', 1, ['neo_m6enemy', 'neo_m6props', 'neo_m4props', 'neo_m2props'])]   # M6 stage 2 makes 036C58/036D76 (neo_m4props): without it
+            # region 1 swapped m6code and m4code every update (two ~10 ms loads per step, B92; `MSX OVL` lines in ares)
 TICKS_MAX = len(MODULES)   # image head: 'MSXo', id, bytes, TICKS_MAX, TICKS_MAX tick addresses (src/msx_overlay.c)
 REGIONS = ['msx_overlay_region', 'msx_overlay_code_region']
 SCRIPT = """ENTRY({entry})

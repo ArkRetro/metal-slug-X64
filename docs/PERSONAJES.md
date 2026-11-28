@@ -388,3 +388,45 @@ tools/pack_add_actors.py ROM52/romfs OUT --scene ROM52/romfs/scene.pack ROM52/bu
 captura de una muerte de cada personaje (`capture_weapons.lua` con la
 elección por entradas de `capture_marco_catalog.lua`) para probar sus
 muertes pose a pose y traducir el actor de Fio.
+
+## 9. Paleta `385` en el banco nativo: soldados quemados por las armas 04/09 (carril J, 28-XI)
+
+**Síntoma.** Con `mslugx-weapons.z64` y `test_characters_ares.py --weapons`,
+al dar las armas 04 y 05 salían líneas `MSX native draw missing
+descriptor=0 palette=N last=1600C6..16038A palette_id=385`. No faltaba
+ningún descriptor (`descriptor=0`): faltaba la **paleta** `385`. Los
+descriptores `1600C6..16038A` son la muerte carbonizada del soldado
+genérico (`0406B6` con `+5A = 7`, paleta `04061C` = `385`), que provoca la
+llama del arma 04 (`0A71F8`, `neo_pweapon.c`); la llama misma (descriptores
+`1B1CC4..1B27AA`, `147092..14784E`, paleta `384`) ya estaba. El
+`scene_meta.h` de la ROM 52 no tenía la `385` en `scene_native_palettes`.
+
+**Captura (MAME 0.264, plan `pickups`, ayuda con el arma 04 hasta la cámara
+2000):**
+
+```sh
+MSX_WEAPONS_PLAN=pickups MSX_WEAPONS_ASSIST_ID=4 MSX_WEAPONS_ASSIST_CAMERA=2000 MSX_WEAPONS_FAMILY_FROM=2150 \
+  MSX_WEAPONS_FAMILY_TO=6000 MSX_WEAPONS_FAMILY_ROOTS=a71f8,4061c MSX_WEAPONS_LAST=6000 MSX_WEAPONS_FIRST_DUMP=2160 \
+  MSX_WEAPONS_PERIOD=10 MSX_WEAPONS_STATE_FROM=999999 sh tools/run_capture_weapons.sh f4p
+# y la de la llama sola (plan air) para la exportación validada:
+MSX_WEAPONS_PLAN=air MSX_WEAPONS_ASSIST_ID=4 MSX_WEAPONS_ASSIST_CAMERA=9999 MSX_WEAPONS_FAMILY_FROM=2150 \
+  MSX_WEAPONS_FAMILY_TO=2700 MSX_WEAPONS_FAMILY_ROOTS=a71f8,a716e MSX_WEAPONS_LAST=2710 MSX_WEAPONS_FIRST_DUMP=2160 \
+  MSX_WEAPONS_PERIOD=6 MSX_WEAPONS_STATE_FROM=999999 sh tools/run_capture_weapons.sh f4
+tools/export_rest_sprites.py ZIP f4@a7100-a7800 --palette-capture f4p --roots-from 2a6500-2a6b00 --only --keep NADA --output f4b.json
+# solo la paleta (sin fotogramas: los de la llama ya están en el banco)
+python3 -c "import json;d=json.load(open('f4b.json'));d['frames']=[];d['palettes']={'0x385':d['palettes']['0x385']};json.dump(d,open('pal385.json','w'))"
+tools/pack_add_actors.py romfs OUT --scene romfs/scene.pack build/scene_meta.h --add 1:pal385.json --resources 385
+```
+
+- En `f4p` la `385` está asignada (tabla `1068EA`) en 151 volcados (ranuras
+  116, 131, 145, 193, 214, 250, 96): 148 con los mismos 16 colores y 3 a
+  cero (el volcado de la asignación, antes de cargarla). Es la que se añade.
+- `pack_add_actors.py`: `scene.pack` y los seis packs de misión **sin
+  cambios** (bit a bit); `scene_meta.h` solo gana `{0x385,255}` en
+  `scene_native_palettes`, la fila de la paleta y `SCENE_PALETTE_COUNT`
+  255 → 256. El encabezado es un dato derivado (no va a git): hay que
+  recompilar `scene_assets.c` (`make -o build/scene_meta.h` no lo hace solo).
+- ares (`--weapons`, los cuatro): **0 dibujos ausentes** (antes 231 líneas
+  con Marco). Caché de escena 216–218 ranuras (suelo 208). Queda el FAIL de
+  Marco por `189D88` (disparo agachado con la H, `256D52`), pendiente
+  aparte desde B84: no tiene captura y no es de este cambio.

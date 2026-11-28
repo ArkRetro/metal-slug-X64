@@ -618,3 +618,29 @@ del giro (`marco_turn.h`) la bloquea exactamente cuando el original no
 disparó. **0 diferencias** (antes del arreglo, 589 dibujos y 9 pulsaciones).
 `tools/test_run_turn.c` (`make check`) repite en el juego (`gameplay.c` con
 la compuerta de la capa visual, como `actor.c`) las entradas de `marco-rt0`.
+
+### Final de la ráfaga agachado con la H (`189D88`)
+
+El cuerpo `256D52` (ráfaga agachado, forma 1) acaba con `189D24`, `189DD0`,
+`189DB8`, `189DA0`, `189D88` (4 fotogramas cada uno, leído del P-ROM); las
+capturas anteriores soltaban Abajo antes de llegar al último. Plan
+`tools/mame/plans/marco-hgun-crouch-burst.json` (agachado, ráfaga, Abajo
+sostenido 80 fotogramas, otra ráfaga corta): `marco-hc` (`--give-hgun`, 320
+fotogramas, 23 descriptores, PASS) y `marco-hp` (pistola, el mismo plan:
+solo da la paleta del jugador en el fotograma 2104, que en `marco-hc` es el
+destello de la recogida). Catálogo 746 → 749 poses (`189D58`, `189D70`,
+`189D88`), 771 → 774 piezas; con la base sola sale el catálogo y el
+`romfs/marco` anteriores byte a byte. `build_marco_poses.py --base-meta`
+leía también los pares de CRC como poses (`{28916u,...}`): ahora solo la
+tabla `marco_poses`.
+
+```sh
+python3 tools/mame/run_marco_catalog.py --rom-dir ROMS --output HC --command-trace --paired-trace --controller-trace --plan tools/mame/plans/marco-hgun-crouch-burst.json --give-hgun
+python3 tools/mame/run_marco_catalog.py --rom-dir ROMS --output HP --command-trace --paired-trace --controller-trace --plan tools/mame/plans/marco-hgun-crouch-burst.json
+cd tools; python3 audit_marco_catalog.py HC --rom mslugx.zip --output HC/audit.json   # y HP
+cp ../build/marco_pose_meta.h BASE.h; python3 build_marco_poses.py HP --base-meta BASE.h --extra-audit HC/audit.json --extra-profile-min-uses 40 --rom mslugx.zip --mksprite $N64_INST/bin/mksprite; cd ..
+```
+
+Pruebas: `make check-marco-campaign check-characters` igual que antes; ares
+`test_characters_ares.py mslugx-weapons.z64 --weapons`: **PASS los cuatro**
+(Marco ya sin poses fuera del catálogo), caché 216–218 ranuras.

@@ -31,7 +31,7 @@ def main():
  if a.base_meta:
   import re
   text=a.base_meta.read_text();i=text.index('marco_poses[')
-  base=dict(tags=[int(t) for t in re.findall(r'\{(\d+)u,',text[i:])],
+  base=dict(tags=[int(t) for t in re.findall(r'\{(\d+)u,',text[i:text.index('};',i)])],   # the poses only (not the CRC pairs after them)
             palettes=[[int(v) for v in g.split(',')] for g in re.findall(r'\{([0-9,]+)\}',text[text.index('marco_palettes['):text.index('};',text.index('marco_palettes['))])],
             names=re.findall(r'#define MARCO_PALETTE_(\w+) (\d+)u',text))
   audit['descriptor_addresses']=sorted(set(audit['descriptor_addresses'])|{f'0x{t:06X}' for t in base['tags']})

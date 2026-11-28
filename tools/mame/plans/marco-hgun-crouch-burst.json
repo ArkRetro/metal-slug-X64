@@ -1,0 +1,9 @@
+[
+ {"name":"hc_idle_right","length":40,"inputs":[]},
+ {"name":"hc_crouch","length":32,"inputs":["Down"]},
+ {"name":"hc_crouch_fire","length":48,"inputs":["Down","fire"]},
+ {"name":"hc_crouch_hold","length":80,"inputs":["Down"]},
+ {"name":"hc_crouch_fire2","length":12,"inputs":["Down","fire"]},
+ {"name":"hc_crouch_hold2","length":80,"inputs":["Down"]},
+ {"name":"hc_idle_after","length":32,"inputs":[]}
+]

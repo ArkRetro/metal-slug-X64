@@ -427,9 +427,10 @@ tools/pack_add_actors.py romfs OUT --scene romfs/scene.pack build/scene_meta.h -
   255 → 256. El encabezado es un dato derivado (no va a git): hay que
   recompilar `scene_assets.c` (`make -o build/scene_meta.h` no lo hace solo).
 - ares (`--weapons`, los cuatro): **0 dibujos ausentes** (antes 231 líneas
-  con Marco). Caché de escena 216–218 ranuras (suelo 208). Queda el FAIL de
-  Marco por `189D88` (disparo agachado con la H, `256D52`), pendiente
-  aparte desde B84: no tiene captura y no es de este cambio.
+  con Marco). Caché de escena 216–218 ranuras (suelo 208). El FAIL de
+  Marco por `189D88` (disparo agachado con la H, `256D52`) quedó resuelto
+  después: captura `marco-hc` y catálogo 749 poses (MARCO_CAMPAIGN.md,
+  «Final de la ráfaga agachado con la H»); `--weapons` PASS los cuatro.
 - Prueba con y sin el arreglo (cartucho de pruebas: `actor.c` con
   `MSX_TESTPAD` escribe `MSX DIAG native palette 385 drawn=N last=DESC`).
   Sin la `385` (Marco): 118 líneas `missing … palette_id=385` tras `weapon

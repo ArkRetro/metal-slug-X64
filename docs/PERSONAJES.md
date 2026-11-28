@@ -166,18 +166,25 @@ make check-characters && make
 | | Capturas auditadas | Fotogramas / píxeles iguales en MAME | Casos | Pasos iguales | Distintos |
 | --- | --- | --- | --- | --- | --- |
 | Tarma | 16 | 19 938 / 14 363 638 | 42 | 852 | 0 |
-| Eri | 16 | 19 936 / 13 761 246 | 41 | 867 | 0 |
-| Fio | 16 | 19 932 / 13 105 036 | 41 | 867 | 0 |
+| Eri | 16 | 19 936 / 13 761 246 | 42 | 876 | 0 |
+| Fio | 16 | 19 932 / 13 105 036 | 42 | 876 | 0 |
 
   Las 16 capturas son las de Marco: catálogo base, H (`h2`, `h3`), granadas
   con la H (`g1`), C (`c1`), armas 02/04/06 (`w2`, `w4`, `w6`), cuchillo con
   pistola y con H (`k1`, `k2`), descenso (`dsc0`, `dsc1`), victoria (`v0`,
   `v1`), gordo (`f2`) y momia (`mz2`). Los casos cubren granadas (de pie, en
   carrera, en el aire, agachado), disparo de la C y de las armas 02 y 04,
-  la H hacia abajo, cortes, descenso, victoria, gordo y momia. Un caso
-  falta en Eri y en Fio: `h_knife_crouch` (su programa de corte agachado
-  con la H, `258C16`/`258E84`, no se eligió en esa condición del plan: su
-  corte anterior dura más). En cada captura, los descriptores que el
+  la H hacia abajo, cortes, descenso, victoria, gordo y momia. En Eri y en
+  Fio `h_knife_crouch` (corte agachado con la H, `258C16`/`258E84`) no sale
+  en `k_cut_crouch_3` (el caso de Marco): allí ya no tienen la H (se agota
+  en 3162) ni blanco al alcance (+9A bit 0 solo en 2438–2443, 2504–2523 y
+  2930–2943). Se toma de `k_cut_crouch_1` (2519–2536, 9 pasos) de capturas
+  nuevas `c2-k2`/`c3-k2` con el mismo plan (`marco-knife.json --give-hgun
+  --character N --first 2302`; auditoría PASS excluyendo los destellos
+  3556–3565, y en Fio también 3176–3181); el caso se añadió a mano en
+  `data/character_fixture_cN.json` con la lógica de
+  `extract_character_fixture.py` (las demás capturas ya no están en disco).
+  Eri y Fio: 42 casos, 876 pasos iguales, 0 distintos. En cada captura, los descriptores que el
   original dibujó y no están en el pack son de programas que el port no
   arranca; las cuentas coinciden con las de Marco (p. ej. `cat`: 142 de
   174 Tarma, 142 de 172 Marco). En `c1` y `k2` se excluyen de la auditoría

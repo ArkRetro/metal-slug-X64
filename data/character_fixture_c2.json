@@ -580,6 +580,29 @@
 ]
 },
 {
+"name": "h_knife_crouch",
+"capture": "c2-k2",
+"case": "k_cut_crouch_1",
+"part": 0,
+"chain": [
+2460694
+],
+"form": 1,
+"situation": "crouch",
+"first": 2519,
+"descriptors": [
+1692800,
+1692816,
+1692964,
+1692832,
+1692856,
+1692904,
+1692880,
+1692904,
+1692904
+]
+},
+{
 "name": "d_hang",
 "capture": "c2-dsc0",
 "case": "d_hang",
@@ -1448,10 +1471,5 @@
 ]
 }
 ],
-"skipped": [
-{
-"name": "h_knife_crouch",
-"reason": "program 258C16 not chosen in c2-k2:k_cut_crouch_3"
-}
-]
+"skipped": []
 }

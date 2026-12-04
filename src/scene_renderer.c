@@ -1,4 +1,6 @@
 #include "scene_renderer.h"
+#include <malloc.h>
+#include <sys/lock.h>
 #include "neo_fade.h"
 #include "neo_palmix_run.h"
 #include "retro_effects.h"
@@ -91,7 +93,11 @@ void scene_render_set_patch(bool done) {patched=done;}
 /* cols: the sub-map columns its record wrote (bit n = x0c + 16 n; 0xFFFF:
  * all), x0c the target column's x (neo_world.h map_patch_cols). */
 typedef struct { uint8_t layer;int16_t x0,y0,x1,y1;unsigned first,count;int16_t x0c;uint16_t cols; } map_patch_t;
-static map_patch_t map_patches[SCENE_STAGE_PATCHES];static unsigned map_patch_total,map_patch_cols_gen;static uint64_t map_patch_mask;
+static map_patch_t map_patches[SCENE_STAGE_PATCHES];static unsigned map_patch_total,map_patch_cols_gen;static uint64_t map_patch_mask,map_patch_layer_mask[5];
+static void map_patch_layers(void) {
+    for (unsigned l=0;l<5;l++) map_patch_layer_mask[l]=0;
+    for (unsigned i=0;i<map_patch_total;i++) if ((map_patch_mask>>i)&1u && map_patches[i].layer<5u) map_patch_layer_mask[map_patches[i].layer]|=1ull<<i;
+}
 /* The pack's layer word against the game's (B63: target column D4 in bits
  * 21..31; a pack entry without it, Mission 2 before B63, takes any). */
 static bool patch_object_match(uint32_t pack,uint32_t game) {
@@ -113,10 +119,10 @@ void scene_render_set_map_patches(const uint32_t (*list)[2],const uint16_t *cols
     static uint32_t seen_key;uint32_t key=n?list[n-1][0]^list[n-1][1]:0;
     if (mask!=map_patch_mask || key!=seen_key) debugf("MSX map patches drawn mask=%08lx%08lx (%u recorded, last %08lx %08lx)\n",(unsigned long)(mask>>32),(unsigned long)(mask&0xffffffffu),n,n?(unsigned long)list[n-1][0]:0ul,n?(unsigned long)list[n-1][1]:0ul);
     seen_key=key;
-    map_patch_mask=mask;
+    map_patch_mask=mask;map_patch_layers();
 }
 static void map_patch_index(const scene_stage_t *st) {
-    map_patch_total=0;map_patch_mask=0;
+    map_patch_total=0;map_patch_mask=0;map_patch_layers();
     if (!st) return;
     for (unsigned i=0;i<st->patch_count && i<SCENE_STAGE_PATCHES;i++) {
         map_patch_t *m=&map_patches[i];*m=(map_patch_t){0,32767,32767,-32768,-32768,0,0,0,0xffffu};
@@ -132,16 +138,23 @@ static void map_patch_index(const scene_stage_t *st) {
         }
         map_patch_total=i+1;
     }
+    map_patch_layers();
 }
+/* The active patches of a cell's layer: bit i of map_patch_mask whose patch
+ * has that layer (scene_patch_cell_layer: 0..4). The tests below visit only
+ * those, in the same ascending order as the scan of every patch. */
+static inline uint64_t map_patch_layer_bits(const scene_map_cell_t *cell) {return cell->layer<5u?map_patch_layer_mask[cell->layer]:0;}
 static inline bool map_patch_column(const scene_map_cell_t *cell) {
-    for (unsigned i=0;i<map_patch_total;i++)
-        if ((map_patch_mask>>i)&1u && map_patches[i].layer==cell->layer && cell->x>=map_patches[i].x0 && cell->x<map_patches[i].x1 && map_patch_col_on(&map_patches[i],cell->x)) return true;
+    unsigned i=0;
+    for (uint64_t b=map_patch_layer_bits(cell);b;b>>=1,i++)
+        if ((b&1u) && cell->x>=map_patches[i].x0 && cell->x<map_patches[i].x1 && map_patch_col_on(&map_patches[i],cell->x)) return true;
     return false;
 }
 static inline bool map_patch_hides(const scene_map_cell_t *cell) {
-    for (unsigned i=0;i<map_patch_total;i++) {
+    unsigned i=0;
+    for (uint64_t b=map_patch_layer_bits(cell);b;b>>=1,i++) {
         const map_patch_t *m=&map_patches[i];
-        if ((map_patch_mask>>i)&1u && m->layer==cell->layer && cell->x>=m->x0 && cell->x<m->x1 && cell->y>=m->y0 && cell->y<m->y1 && map_patch_col_on(m,cell->x)) return true;
+        if ((b&1u) && cell->x>=m->x0 && cell->x<m->x1 && cell->y>=m->y0 && cell->y<m->y1 && map_patch_col_on(m,cell->x)) return true;
     }
     return false;
 }
@@ -383,7 +396,11 @@ static int ring_pal_layer=-1,ring_pal_from=-1,ring_pal_to;static bool ring_pal_n
 void scene_render_set_ring_palette(int layer,int from,int to) {ring_pal_layer=layer;ring_pal_from=from;ring_pal_to=to;}
 static unsigned palette_slot(unsigned id) {
     if (ring_pal_now && (int)id==ring_pal_from) id=(unsigned)ring_pal_to;
-    for (unsigned i=0;i<16;i++) if (pal_ids[i]==(int)id) {pal_lru[i]=++clock_pal;return i;}
+    /* The slots hold distinct ids: the slot that answered last is checked
+     * first, then the scan (same slot, same LRU stamp either way). */
+    static unsigned hint;
+    if (pal_ids[hint]==(int)id) {pal_lru[hint]=++clock_pal;return hint;}
+    for (unsigned i=0;i<16;i++) if (pal_ids[i]==(int)id) {pal_lru[i]=++clock_pal;hint=i;return i;}
     unsigned slot=0;
     for (unsigned i=0;i<16;i++) {
         if (pal_ids[i]<0) {slot=i;break;}
@@ -391,7 +408,7 @@ static unsigned palette_slot(unsigned id) {
     }
     rdpq_tex_upload_tlut((uint16_t*)scene_render_fade_palette(id>=SCENE_MIX_BASE?mix_tluts[fade_ring][id-SCENE_MIX_BASE]:scene_palette(id)),slot*16,16);
     pal_ids[slot]=(int)id;pal_lru[slot]=++clock_pal;palette_uploads++;
-    return slot;
+    hint=slot;return slot;
 }
 /* A whole 2048-byte page into TMEM (B47): the commands rdpq_tex_upload_sub
  * emits for these three fixed surfaces (texload_block / texload_block_4bpp,
@@ -436,8 +453,15 @@ static void blit_scaled(const scene_image_t *image,float x,float y,int s,int t,i
         last_width=image->width;last_height=image->height;uploads++;tmem_bytes+=(unsigned)bytes;
     }
     uint32_t r0=TICKS_READ();
-    rdpq_texture_rectangle_scaled(TILE0,x,y,x+draw_width,y+draw_height,
-        mirror?s+width-1:s,flip_y?t+height-1:t,mirror?s-1:s+width,flip_y?t-1:t+height);
+    /* rdpq_texture_rectangle_scaled's own fixed-point arguments (its macro:
+     * coordinates *4, texels *32, converted to int32_t at the call). When the
+     * rectangle spans exactly 4*width by 4*height quarter pixels and is not
+     * mirrored, its steps ((s1-s0)<<7)/(x1-x0) are exactly 1<<10: the
+     * unscaled rectangle emits the same command words (same clipping of
+     * x0, y0 < 0 and x1, y1 > 4095) without the two divisions. */
+    int32_t X0=x*4,Y0=y*4,X1=(x+draw_width)*4,Y1=(y+draw_height)*4;
+    if (!mirror && !flip_y && X1-X0==4*width && Y1-Y0==4*height) __rdpq_texture_rectangle_fx(TILE0,X0,Y0,X1,Y1,s*32,t*32);
+    else __rdpq_texture_rectangle_scaled_fx(TILE0,X0,Y0,X1,Y1,(mirror?s+width-1:s)*32,(flip_y?t+height-1:t)*32,(mirror?s-1:s+width)*32,(flip_y?t-1:t+height)*32);
     rect_ticks+=TICKS_READ()-r0;
     draws++;
 }
@@ -900,6 +924,17 @@ typedef struct {
     layer_ring_t rings[4];
 } bg_key_t;
 static bg_key_t bg_key;
+/* Equality of two keys, byte for byte as memcmp(...)==0 (both are cleared
+ * with memset before being filled, so the padding compares equal), a word at
+ * a time: libc's memcmp went a byte at a time over the ~1.2 KB key, three
+ * times per pass. */
+typedef uint32_t __attribute__((may_alias)) bg_key_word_t;
+_Static_assert(sizeof(bg_key_t)%sizeof(bg_key_word_t)==0 && _Alignof(bg_key_t)>=_Alignof(bg_key_word_t),"bg key words");
+static bool bg_key_same(const bg_key_t *a,const bg_key_t *b) {
+    const bg_key_word_t *p=(const bg_key_word_t *)a,*q=(const bg_key_word_t *)b;
+    for (unsigned i=0;i<sizeof(bg_key_t)/sizeof(bg_key_word_t);i++) if (p[i]!=q[i]) return false;
+    return true;
+}
 static rspq_block_t *bg_blocks[2][8];static unsigned bg_block_draws[2][8];
 static unsigned bg_group,bg_last_used;     // pin group of the live blocks; last frame that ran one
 /* Retired generations (one per pin group): freed once their last frame is done. */
@@ -943,7 +978,27 @@ enum { BG_RECORD_HELD=3, BG_RECORD_MIN_FREE=(256+32)*1024 };
  * blocks are optional (the layers draw directly), so they stop short of the
  * 256 KB margin of the RAM budget (scene_assets.c) by one block (bgmax in
  * the MSX RDP line); at 192 KB they took the Mission 1 boss to 234 KB free. */
-static bool bg_heap_ok(void) { heap_stats_t h;sys_get_heap_stats(&h);return h.total-h.used>=BG_RECORD_MIN_FREE; }
+/* The free heap only changes inside malloc, free, realloc and memalign,
+ * which newlib brackets with __malloc_lock/__malloc_unlock (mallocr.c). This
+ * program's pair is newlib's (libc mlock.c: the recursive malloc lock that
+ * libdragon retargets) plus a count of the unlocks: while the count has not
+ * moved since the last answer, the heap is as it was then and the answer is
+ * the same. sys_get_heap_stats walks every free chunk (mallinfo): with the
+ * heap short of the threshold the blocks were refused, and the walk
+ * repeated, on every pass of every frame (B92: 2-4 % of the slow frames of
+ * M4 and M6). */
+extern struct __lock __lock___malloc_recursive_mutex;
+static volatile unsigned heap_unlocks;
+void __malloc_lock(struct _reent *r) {(void)r;__retarget_lock_acquire_recursive(&__lock___malloc_recursive_mutex);}
+void __malloc_unlock(struct _reent *r) {(void)r;heap_unlocks++;__retarget_lock_release_recursive(&__lock___malloc_recursive_mutex);}
+static bool bg_heap_ok(void) {
+    static unsigned seen=~0u;static bool ok;
+    if (heap_unlocks!=seen) {
+        heap_stats_t h;sys_get_heap_stats(&h);ok=h.total-h.used>=BG_RECORD_MIN_FREE;
+        seen=heap_unlocks;   /* after the query: mallinfo takes the lock too */
+    }
+    return ok;
+}
 /* After a block runs, the RSP keeps writing the following RDP commands
  * (the rest of the frame, its SYNC_FULL, the next frames until a block or
  * a full buffer switches it) into the trailing space of that block's last
@@ -977,10 +1032,10 @@ static void draw_layers_cached(unsigned mask,bool first,const int *offsets,const
      * rspq_block_begin/__rdpq_block_next_buffer wrote through address 0
      * (uncached KSEG1) and the RSP/RDP hung (docs/MISION2.md, fase 2c). */
     static bg_key_t previous;static unsigned held;
-    if (first) {held=memcmp(&key,&previous,sizeof(key))?0:held+1;previous=key;}
-    if (!cacheable || memcmp(&key,&bg_key,sizeof(key))) {
+    if (first) {held=bg_key_same(&key,&previous)?held+1:0;previous=key;}
+    if (!cacheable || !bg_key_same(&key,&bg_key)) {
         if (bg_key.valid) bg_retire();
-        bool repeat=cacheable && !bg_retired[bg_group].pending && held>=BG_RECORD_HELD && !memcmp(&key,&previous,sizeof(key)) && bg_heap_ok();
+        bool repeat=cacheable && !bg_retired[bg_group].pending && held>=BG_RECORD_HELD && bg_key_same(&key,&previous) && bg_heap_ok();
         if (!repeat) {draw_layers(mask,offsets,rises,visible,video_tick);return;}
         bg_key=key;
     }

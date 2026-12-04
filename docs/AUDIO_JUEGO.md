@@ -883,9 +883,9 @@ select underrun at …` la dirá cuando vuelva a pasar).
 **QA6 (peticiones `unmapped`).** La línea periódica `MSX AUDIO sfx …` termina
 ahora en `unmapped_ids=XXXX:n,…` (palabras pedidas por el juego sin efecto en
 la política, acumuladas desde el arranque; `game_audio.c`). Con ella, las
-ejecuciones de la QA de la ROM 56 dan 10 palabras: `105C` (M4), `10F0`,
+ejecuciones de la QA de la ROM 56 dan 9 palabras: `105C` (M4), `10F0`,
 `10F1`, `1143`, `1144` (M2 y M5), `10AA`, `113F`, `1136` (M6, `1136` es la voz
-MISSION 6 START) y `1139` (M5 etapa 2). Las diez tienen cabecera y pistas en el
+MISSION 6 START) y `1139` (M5 etapa 2). Las nueve tienen cabecera y pistas en el
 driver Z80 (`tools/sound_driver_table.py`; grupo/prioridad: `105C` 7/15,
 `10F0`/`10F1` 19/120, `1143`/`1144` 2/30, `10AA` 10/130, `113F` 2/2, `1136`
 3/1) y suenan en el render aislado de MAME 0.264
@@ -898,5 +898,14 @@ prioridad y lista de corte salen de la cabecera del driver al compilar
 (`streamed()`, sin RAM). `1139` ya tenía su WAV64 pero no entrada en la
 política. Comprobado: `check_sfx_assets`, `test_msx_sfx` (5 402 pares medidos
 iguales) y `test_wav64_vadpcm`; en ares `c2_m5s3` pasa de `unmapped=55`
-(`1144:30,10F1:25`) a `unmapped=0`. Pendiente: medir en MAME los pares de corte
+(`1144:30,10F1:25`) a `unmapped=0` y `c0_m6s1` de `unmapped=25`
+(`1136:1,10AA:23,113F:1`) a `unmapped=0`. Pendiente: medir en MAME los pares de corte
 de las palabras nuevas con el resto (hoy solo rige la regla del driver).
+
+**Fin de las películas.** El CRC de los píxeles (20 ms) se calculaba dos veces
+al cerrar la película de entrada (líneas `MSX CINE`/`MSX INTRO complete`): con
+la apertura del audio, 47 ms sin servir el AI antes de `game_audio_init`
+(`c0_m6s1`, `underrun gap_us=47134` entre `main.c:190` y `game_audio.c:133`).
+Ahora se calcula una vez y se sirve el AI después. Con esa ROM: `c0_m6s1`
+`underruns=0` y `unmapped=0`; `c1_m2s2` `underruns=1` (solo la carga del
+paquete de Eri, 173 ms) y `unmapped=0`.

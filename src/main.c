@@ -278,12 +278,16 @@ static bool play_cinematic(const char *label,const char *movie,const char *sound
         idle_ticks=TICKS_READ()-i0;
     }
     msx_cinematic_stats_t final=msx_cinematic_stats();
+    /* The pixels' CRC (20 ms) once for both lines, and the AI fed after it:
+     * computed twice for the entry it left 47 ms without service before the
+     * game's audio init (QA ROM 56, docs/AUDIO_JUEGO.md 21). */
+    uint32_t crc=msx_cinematic_pixels_crc();msx_audio_idle();
     {msx_audio_stats_t st=msx_audio_stats();debugf("MSX CINE %s cadence unique=%u skipped=%u audio buffers=%lu underruns=%lu\n",label,unique,skipped,(unsigned long)(st.buffers-audio0.buffers),(unsigned long)(st.underruns-audio0.underruns));}
     if (entry) debugf("MSX INTRO cadence unique=%u skipped=%u\n",unique,skipped);
     debugf("MSX CINE %s complete frames=%lu rendered=%u crc=%08lx skipped=%u decode_max_us=%lu t=%lu ms\n",label,(unsigned long)final.frames,rendered,
-        (unsigned long)msx_cinematic_pixels_crc(),start_skip,(unsigned long)TICKS_TO_US(final.max_decode_ticks),(unsigned long)get_ticks_ms());
+        (unsigned long)crc,start_skip,(unsigned long)TICKS_TO_US(final.max_decode_ticks),(unsigned long)get_ticks_ms());
     if (entry) debugf("MSX INTRO complete frames=%lu rendered=%u crc=%08lx skipped=%u decode_max_us=%lu t=%lu ms\n",(unsigned long)final.frames,rendered,
-        (unsigned long)msx_cinematic_pixels_crc(),start_skip,(unsigned long)TICKS_TO_US(final.max_decode_ticks),(unsigned long)get_ticks_ms());
+        (unsigned long)crc,start_skip,(unsigned long)TICKS_TO_US(final.max_decode_ticks),(unsigned long)get_ticks_ms());
     uint32_t c0=TICKS_READ();
     rspq_wait();
     if (audio) msx_audio_stop(MSX_AUDIO_INTRO);

@@ -845,6 +845,17 @@ emu.register_frame_done(function()
   -- 0C36C0 (tools/mame/capture_marco_catalog.lua MSX_GIVE_MUMMY); the
   -- original forms check 0C3428 then runs the transformation 0C17A0.
   if frame==tonumber(os.getenv('MSX_FULL_GIVE_MUMMY') or '-1') then cpu:write_u8(0x1014c4+0x94,3) end
+  -- Capture only (MSX_FULL_POKE=<frame>:<routine hex>:<offset hex>:<byte hex>[,...]):
+  -- at that frame, the byte at +offset of every pool node whose routine (+0)
+  -- is <routine> (e.g. +5A = 0x10 on the hostage 021BB2: a hit of kind 0x10
+  -- as 004892 leaves it, so 004C24 returns carry and the ROM takes 021C0A).
+  for pf,pr,po,pv in string.gmatch(os.getenv('MSX_FULL_POKE') or '','(%d+):(%x+):(%x+):(%x+)') do
+   if frame==tonumber(pf) then
+    for n=POOL0,POOL1-1,0xb0 do
+     if cpu:read_u32(n)==tonumber(pr,16) then cpu:write_u8(n+tonumber(po,16),tonumber(pv,16));print(string.format('POKE %x+%s=%s frame=%d',n,po,pv,frame)) end
+    end
+   end
+  end
   -- Capture only (MSX_FULL_GIVE_WEAPON=<frame>:<hex id>): the weapon id
   -- 10C71E at that frame (as the reference weapon at 2100); the ammo is the
   -- reference's 10C725 = FF of every frame.

@@ -9,8 +9,16 @@
  * - 021B46: layer 8820, palette 0x1F, hurtbox E005E, floor 0146E8, facing
  *   by +6E (+62 negated with it), program 230984, +81 = 2, +4E = 1,
  *   +80 = 0. 021BB2: 01456A, 00427A; +80 = 1 (the holder died, 068F4A)
- *   -> 021E9A; 004C24 (carry: +5A = 0x10 -> 021C0A, not observed; else
+ *   -> 021E9A; 004C24 (carry: +5A = 0x10 -> +69 = +7E and 021C0A; else
  *   +4E = 1; +5F bit 7 and +5A cleared).
+ * - 021C0A (a hit of kind 0x10: the hostage was a soldier; QA4 of ROM 56,
+ *   family fakehostage): +50 = 0, +4E = 1, +5F bit 7 and +5A cleared, the
+ *   flash 021CB6 (0040BC reserve 0x1C, 01ACF2; neo_rebel3.c), +80 = 2;
+ *   021C48: 01436A, 01AD8C, 00427A until the flash's callback 022230 sets
+ *   +80 = 3; 021C70: palette 0x3FD, program 2309C6; 021C94 until its end,
+ *   then 068E94 (palettes 0x3FC/0x3FD/0xF2, flash 0xAC, +60/+61/+6E/+9C = 0,
+ *   +94 = 0x38 - 0029F2(0x18), +4E = 0260C8(2D2780), +8A = 0260C8(2D27E2)
+ *   << 8: the soldier 067AB4 of neo_rebel3.c), and the cull 0220BC.
  * - 021E9A: program 230654 (01436A, 00427A) then 021ECC: program 23066A,
  *   facing flipped, +62 = +72 << 8 by facing; 021F02 walks (02223C:
  *   01456A on the floor, else 0143DC) until +5F bit 0 (-> 021F22, not
@@ -196,8 +204,35 @@ static ga_result_t hostage(neo_gactor_t *a,neo_genv_t *e) {
         ga_ground(a,e,NULL);STEP(r);
         if (B(0x80)==1u) SL(0,0x21e9a);
         if (ga_register(a,e,NULL,NULL)) {
-            if (B(0x5a)==0x10u) STOP(0x21c0a);
-            SW(0x4e,1);SB(0x5f,B(0x5f)&0x7fu);SB(0x5a,0);
+            if (B(0x5a)==0x10u) {SB(0x69,W(0x7e));SL(0,0x21c0a);}     /* 021BE2: +69 = +7E */
+            else SW(0x4e,1);
+            SB(0x5f,B(0x5f)&0x7fu);SB(0x5a,0);
+        }
+        return tail(a,e);
+    case 0x21c0a: {
+        SL(0x50,0);SW(0x4e,1);SB(0x5f,B(0x5f)&0x7fu);SB(0x5a,0);
+        neo_gactor_t *c=e->spawn_reserve?e->spawn_reserve(e->ctx,a,0x21cb6,0x1c):e->spawn?e->spawn(e->ctx,a,0x21cb6,false):NULL;
+        if (c) ga_place_at(c,a,e,0,0);                                  /* 0040BC reserve 0x1C, 01ACF2 */
+        SB(0x80,2);SL(0,0x21c48);
+    }   /* fall through */
+    case 0x21c48:
+        ga_stationary(a,e);depth(a);STEP(r);
+        if (B(0x80)==3u) SL(0,0x21c70);                                 /* the flash's 022230 */
+        return tail(a,e);
+    case 0x21c70:
+        ga_palette(a,0x3fd);START(0x2309c6);SL(0,0x21c94);
+        /* fall through */
+    case 0x21c94:
+        ga_stationary(a,e);depth(a);STEP(r);
+        if (r>0) {                                                      /* 068E94 */
+            uint16_t v;const uint8_t *t;
+            SB(0x1d,0);ga_palette(a,0x3fc);ga_palette(a,0x3fd);ga_palette(a,0xf2);ga_flash_palette(a,0xac);
+            SB(0x61,0);SB(0x60,0);SW(0x6e,0);SB(0x9c,0);
+            SW(0x94,(uint16_t)(0x38u-ga_rand_range(e,0x18)));
+            if (!(t=ga_rom(0x2d2780))) STOP(0x2d2780);
+            v=ga_rank_word(a,e,t);SW(0x4e,v);
+            if (!(t=ga_rom(0x2d27e2))) STOP(0x2d27e2);
+            v=ga_rank_word(a,e,t);SL(0x8a,(uint32_t)v<<8);SL(0,0x67ab4);
         }
         return tail(a,e);
     case 0x21e9a:START(0x230654);SL(0,0x21eb0);/* fall through */
@@ -217,7 +252,7 @@ static ga_result_t hostage(neo_gactor_t *a,neo_genv_t *e) {
     }
     ga_fail(e,L(0));return GA_UNSUPPORTED;
 }
-static const uint32_t STATES[]={0x6835c,0x21bb2,0x21e9a,0x21eb0,0x21ecc,0x21f02};
+static const uint32_t STATES[]={0x6835c,0x21bb2,0x21c0a,0x21c48,0x21c70,0x21c94,0x21e9a,0x21eb0,0x21ecc,0x21f02};
 bool neo_hostage_routine(uint32_t r) {
     for (unsigned i=0;i<sizeof(STATES)/sizeof(STATES[0]);i++) if (STATES[i]==r) return true;
     for (unsigned i=0;i<sizeof(MINER)/sizeof(MINER[0]);i++) if (MINER[i]==r) return true;

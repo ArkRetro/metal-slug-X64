@@ -204,6 +204,11 @@ ROOTS+=[0x26939a,0x2693a6,0x2693b2,0x269382,0x26938e]
 ROOTS+=[0x23ba74,0x23bb52,0x23bbd0,0x23bc72,0x23bcf2]
 # Mission 2: the hostage 021B46.. of 06835C (neo_hostage.c).
 ROOTS+=[0x230984,0x230654,0x23066a]
+# The reveal 2309C6 of the hostage hit by kind 0x10 (021C70, neo_hostage.c;
+# QA4 of ROM 56): in the console image, not in the m2 group, so the
+# cartridge's mission2.pack serves as it is (its stage sources are not in
+# every tree, docs/MISION2_ACTORES.md).
+ROOTS+=[0x2309c6]
 # The miners 021A1C/021A26 (neo_hostage.c): digs, pause, startled, the
 # item gift (callbacks 022162/022196/0221C2), flight, and the sparkle
 # 02206E (the dust 021F96 is the bullets' impact 22E504).

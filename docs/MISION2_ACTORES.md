@@ -425,9 +425,9 @@ programa `268D0C`, +94 = 0x38 − azar(0x18), +4E por `2D271E`, +62 = +8A por
 +6E; `0684CA` espera (`01456A`, `00427A`) hasta `068CD4` (→ `067EE4`, no
 observado) o `068C3A` (se alejó +70 de +8E, o el jugador más cercano está
 delante a +94 o menos: → `067E66`) y sigue en la familia `0678..`.
-`068F66` compara el creador consigo mismo y nunca escribe. Paradas
-explícitas: `021C0A` (+5A = 0x10: el rehén falso que pasa a soldado por
-`021CB6`, `021C70`, `068E94`; sin evidencia) y `021F22` (+5F bit 0).
+`068F66` compara el creador consigo mismo y nunca escribe. Parada
+explícita: `021F22` (+5F bit 0). `021C0A` ya está traducido (abajo,
+familia `fakehostage`).
 `021AD0..021E78`, `022162..02222E` (rehenes `021A1C/021A26`) no se usan.
 
 Prueba: familia `hostage` (`--node-fields 86`: +86 guarda el nodo del
@@ -441,6 +441,52 @@ volcados cada 15 fotogramas 20610..20955): soldado 13 volcados, 9801
 iguales, **0 distintos**; rehén 19 volcados, 11089 iguales, 829 distintos
 en 4 volcados (20625..20670, mientras el soldado lo sujeta a su lado; sin
 explicar).
+
+### El rehén que es soldado: `021C0A` (QA4 de la ROM 56, familia `fakehostage`)
+
+En ares (Marco y Fio, M2 E2, cámara 617) un golpe de tipo 0x10 al rehén
+llevaba a la parada `021C0A`; el registro muestra justo antes una fila de
+clase 0 contra los cuerpos de clase 0 (`MSX vehicle hit (class-0 row,
+B69)`); qué fila de tipo 0x10 fue no queda en el registro (filas de tipo
+0x10 y clase 0 en la ROM: `035AB8/035AC8` del dron y su bomba, `0E1252`
+de `061F9A`, `0E1B3E` de `069804`). Rutina (`021BB2`): con +5A = 0x10,
++69 = +7E (byte bajo) y `021C0A`; si no, +4E = 1; en ambos casos +5F bit 7
+y +5A a 0. `021C0A`: +50 = 0, +4E = 1, +5F bit 7 y +5A a 0, el destello
+`021CB6` (`0040BC` reserva 0x1C, `01ACF2` en (0, 0); `neo_rebel3.c`),
++80 = 2. `021C48`: `01436A`, `01AD8C`, `00427A` hasta que la llamada
+`022230` del programa del destello pone +80 = 3. `021C70`: paleta 0x3FD,
+programa `2309C6`; `021C94` hasta su fin y `068E94` (paletas
+0x3FC/0x3FD/0xF2, destello 0xAC, +60/+61/+6E/+9C = 0, +94 = 0x38 −
+`0029F2`(0x18), +4E = `0260C8`(2D2780), +8A = `0260C8`(2D27E2) << 8: el
+soldado `067AB4` de `neo_rebel3.c`), y el recorte `0220BC`.
+
+Captura (MAME 0.264, `run4` desde el arranque guardando las secciones —
+este árbol no tiene `states4`; la sección 2 cae en 20567, no en 19932 — y
+desde `sec02_20567` el rehén, que nace en 21237, recibe en 21255 +5A = 0x10
+con la nueva opción **solo de captura** `MSX_FULL_POKE` de
+`capture_fullgame.lua`, que escribe el byte como lo deja `004892` tras un
+golpe de ese tipo; desde ahí todo lo ejecuta la ROM):
+
+```sh
+export MSX_FULL_STATES=$C/states MSX_FULL_SAVE=1 MSX_FULL_GRID_TAP=0 MSX_FULL_FIRST_DUMP=9999999 MSX_FULL_LAST=21000
+sh tools/run_capture_fullgame.sh $C/boot          # sec02_20567 (unos 6 min)
+export MSX_FULL_STATES=$C/states MSX_FULL_LOAD=sec02_20567 MSX_FULL_LOAD_FRAME=20567 MSX_FULL_GRID_TAP=0 \
+  MSX_FULL_FIRST_DUMP=21255 MSX_FULL_PERIOD=15 MSX_FULL_FAMILY_ROOTS=6835c MSX_FULL_FAMILY_FROM=21150 MSX_FULL_VRAM_TRACE=1 \
+  MSX_FULL_POKE=21255:21bb2:5a:10 MSX_FULL_IDLE=21240-22300 MSX_FULL_LAST=22000
+sh tools/run_capture_fullgame.sh $C/fh3
+python3 tools/extract_family_fixture.py $C/fh3/boss-trace.txt --output data/fakehostage_fixture.json.gz --range 678a2-69700 \
+  --range 21b46-22258 --attacks --ram 10000e-100010 --ram 10c7b6-10d7b6 --ram 1014ec-1014f4 --ram 1014fc-101500
+```
+
+En la traza: `021C0A` en 21258 (destello `021CB6` en el nodo 103674),
+`021C70` en 21285, `067AB4` en 21325 y el soldado sigue en `067B42`,
+`067E66`... Prueba: familia `fakehostage`: **8 nodos, 918
+actualizaciones** (21237..21999), 5 borrados, igual a MAME; `hostage`,
+`wrapped` y `rebel3` siguen PASS. El programa `2309C6` (una pose de
+`153F1E`, descriptor del paquete de la M2) va a la imagen de consola
+(`extract_soldier_programs.py`, bloque propio fuera del grupo `m2`): el
+`mission2.pack` del cartucho no cambia (sus fuentes no están en todos los
+árboles).
 
 ## Jefe de la etapa 3 `026254`
 

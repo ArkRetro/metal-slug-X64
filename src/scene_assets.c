@@ -21,12 +21,17 @@ _Static_assert(SCENE_MAP_CAMERA_MAX==MSX_CAMERA_MAX,"Scene pack and gameplay cam
 enum {
     SCENE_RESERVE_LOGO_KB=224,     // boot logo peak, freed before the game (measured 169)
     /* actor_init's whole heap, part of it preloaded before the cache
-     * (scene_assets_game_preloaded): Marco's parts and fixed.bin 559, the
-     * renderer 28, the HUD strip 67 (304x224 CI8; 133 as RGBA16) = 654.
-     * At 640 with the RGBA16 strip (719 in 1afa21a) the game had 510 KB free
-     * once loaded instead of 576, and 234 KB at the end of the Mission 1
-     * boss. The "MSX actor_init" line gives the parts. */
-    SCENE_RESERVE_GAME_KB=672,
+     * (scene_assets_game_preloaded): what is preloaded plus what actor_init
+     * still allocates after the cache, both in the "MSX CACHE" line
+     * ("preloaded=" and "after the cache", bytes). At 672 the preload (Marco's
+     * parts and fixed.bin, 720960 B in 01255918) was credited only up to the
+     * reserve, so the renderer and the HUD strip (94992 B after the cache)
+     * came out of the gameplay budget: 484-496 KB free once loaded instead
+     * of 576, and the background blocks refused in M4-M6 (B92,
+     * docs/RENDIMIENTO.md). 720960 + 94992 = 815952 B <= 800 KB (819200):
+     * 209 slots, 592 KB free once loaded: one slot above the floor below
+     * (208), so what grows before the cache can reach the floor's assert. */
+    SCENE_RESERVE_GAME_KB=800,
     SCENE_RESERVE_RUNTIME_KB=320,  // gameplay growth (measured 263 in Mission 1, mostly background blocks)
     SCENE_HEAP_MARGIN_KB=256,
     /* Expansion Pak floor: the pinned banks and map (49 chunks), the boss
@@ -328,8 +333,8 @@ static int heap_free(void) { heap_stats_t h;sys_get_heap_stats(&h);return h.tota
 /* Part of actor_init's allocations made before the cache (Marco's parts and
  * the HUD's S-ROM copy, read in the boot cinematics' spare time): no longer
  * reserved. */
-static int game_preloaded;
-void scene_assets_game_preloaded(unsigned bytes) { game_preloaded=bytes>SCENE_RESERVE_GAME?SCENE_RESERVE_GAME:(int)bytes; }
+static int game_preloaded;static unsigned game_preloaded_raw;static int free_after_cache;
+void scene_assets_game_preloaded(unsigned bytes) { game_preloaded_raw=bytes;game_preloaded=bytes>SCENE_RESERVE_GAME?SCENE_RESERVE_GAME:(int)bytes; }
 static int heap_reserve(void) {
     int game=SCENE_RESERVE_GAME-game_preloaded+SCENE_RESERVE_RUNTIME;
     return (SCENE_RESERVE_LOGO>game?SCENE_RESERVE_LOGO:game)+SCENE_HEAP_MARGIN;
@@ -344,7 +349,7 @@ void scene_assets_check_budget(void) {
     if (!cache || get_memory_size()<8*1024*1024) return;
     int free_now=heap_free();
     scene_assets_mem("game loaded");
-    debugf("MSX CACHE slots=%u (%u KB, floor %u) free=%d KB (budget %d)\n",capacity,capacity*SCENE_CHUNK_BYTES/1024,SCENE_EXPANDED_MIN_SLOTS,free_now/1024,(SCENE_RESERVE_RUNTIME+SCENE_HEAP_MARGIN)/1024);
+    debugf("MSX CACHE slots=%u (%u KB, floor %u) free=%d KB (budget %d) preloaded=%u B (credited %d) after the cache %d B\n",capacity,capacity*SCENE_CHUNK_BYTES/1024,SCENE_EXPANDED_MIN_SLOTS,free_now/1024,(SCENE_RESERVE_RUNTIME+SCENE_HEAP_MARGIN)/1024,game_preloaded_raw,game_preloaded,free_after_cache-free_now);
     // What the game still allocates while it runs must fit what is left.
     assertf(free_now>=SCENE_RESERVE_RUNTIME+SCENE_HEAP_MARGIN/2,"RAM budget: %d KB free after loading, %d KB reserved for gameplay (scene_assets.c)",free_now/1024,(SCENE_RESERVE_RUNTIME+SCENE_HEAP_MARGIN/2)/1024);
 }
@@ -473,7 +478,7 @@ void scene_assets_begin(void) {
         assertf(capacity>=SCENE_EXPANDED_MIN_SLOTS,"RAM budget: %u scene slots allocated (minimum %u)",capacity,SCENE_EXPANDED_MIN_SLOTS);
         capacity_final=capacity;
         debugf("MSX pack: cache completed %u -> %u slots (%u KB) in %lu us, %u resident\n",before,capacity,stats.cache_bytes/1024,(unsigned long)TICKS_TO_US(TICKS_READ()-began),resident);
-        scene_assets_mem("scene cache");
+        scene_assets_mem("scene cache");free_after_cache=heap_free();
         return;
     }
     if (cache) return;
@@ -577,7 +582,7 @@ static void begin(int coming,int keep) {
     debugf("MSX pack: %u pages, %u palettes, %u chunks (%u map); cache=%u KB (%u slots%s) reserve=%u KB warm=%u (required %u) setup=%lu us%s\n",
         SCENE_PAGE_COUNT,SCENE_PALETTE_COUNT,SCENE_CHUNK_COUNT,map_chunks,stats.cache_bytes/1024,capacity,coming?", begun early":"",(unsigned)heap_reserve()/1024,
         warm_count,warm_required,(unsigned long)TICKS_TO_US(TICKS_READ()-began),planned?" (warm list planned ahead)":"");
-    scene_assets_mem("scene cache");
+    scene_assets_mem("scene cache");free_after_cache=heap_free();
 }
 /* Called between the reads and chunk loads of a stage: the audio service
  * (the loads take 0.14..0.64 s, longer than the AI's two buffers) and, in

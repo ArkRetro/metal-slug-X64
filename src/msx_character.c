@@ -8,6 +8,7 @@
 #define be16 msx_character_be16
 #define be32 msx_character_be32
 static unsigned current;
+void (*msx_character_idle)(void);
 uint32_t msx_character_file_size(const uint8_t *f,uint32_t n) {
     if (!f || n<20 || memcmp(f,"MSXZ",4) || be16(f+4)!=1) return 0;
     uint32_t raw=be32(f+8),block=be32(f+12),blocks=be32(f+16);
@@ -30,6 +31,7 @@ bool msx_character_unpack(const uint8_t *f,uint32_t n,uint8_t *out,uint32_t out_
             free(whole);if (!ok) return false;
         }
         at+=length;
+        if (msx_character_idle) msx_character_idle();
     }
     return at==n;
 }

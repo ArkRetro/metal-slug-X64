@@ -40,6 +40,10 @@ typedef struct {
  * msx_character_unpack: the pack into `out` (that many bytes). */
 uint32_t msx_character_file_size(const uint8_t *file,uint32_t file_size);
 bool msx_character_unpack(const uint8_t *file,uint32_t file_size,uint8_t *out,uint32_t out_size);
+/* Called, when set, after each 64 KB block of msx_character_unpack and each
+ * piece of the pack's read (actor_select_character: the AI fed during the
+ * ~170 ms of the load, docs/AUDIO_JUEGO.md 21). It only serves the audio. */
+extern void (*msx_character_idle)(void);
 /* Checks the header and the section bounds of a pack held in memory. */
 bool msx_character_layout(const uint8_t *blob,uint32_t size,msx_character_layout_t *out);
 /* Decodes the programs of a pack (the blob must outlive it only for the

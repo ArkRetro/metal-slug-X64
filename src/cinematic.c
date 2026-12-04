@@ -406,8 +406,15 @@ void msx_cinematic_set_wait_hook(void (*hook)(void)) {wait_hook=hook;}
 static bool ensure(slot_t *s,unsigned f) {
     while (s->prod<=f) {
         if (s->failed || !s->active) return false;
-        if (wait_hook && !s->opened) wait_hook();   // only while msx_cinematic_open waits
-        int r=slot_step(s,0);
+        /* Only while msx_cinematic_open waits: the hook (the AI) between
+         * steps, and each step cut into the pieces it takes before a deadline
+         * 20 ms on (as the idle preparation does), so the AI is fed while a
+         * confirm-cN movie opens at SOLDIER SELECT (one unlimited step took
+         * 64-85 ms, QA ROM 56). A step that fits no piece runs unlimited. */
+        bool waiting=wait_hook && !s->opened;
+        if (waiting) wait_hook();
+        int r=slot_step(s,waiting?TICKS_READ()+TICKS_FROM_MS(20):0);
+        if (r==STEP_IDLE && waiting) r=slot_step(s,0);
         if (r==STEP_IDLE) {
             if (!s->failed) debugf("MSX CINEMATIC %s stalled at frame %u (loaded %u)\n",s->path,s->prod,s->load);
             return false;

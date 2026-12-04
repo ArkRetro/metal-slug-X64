@@ -223,7 +223,13 @@ bool marco_renderer_set_character(unsigned c) {
     FILE *f=fopen(path,"rb");if (!f) {debugf("MSX character %u: %s missing\n",c,path);return false;}
     fseek(f,0,SEEK_END);long size=ftell(f);fseek(f,0,SEEK_SET);
     uint8_t *file=size>0?malloc((size_t)size):NULL;
-    bool ok=file && fread(file,1,(size_t)size,f)==(size_t)size;fclose(f);
+    bool ok=file!=NULL;
+    for (long at=0;ok && at<size;at+=32768) {   /* in 32 KB pieces, the AI fed between them */
+        size_t piece=size-at<32768?(size_t)(size-at):32768u;
+        ok=fread(file+at,1,piece,f)==piece;
+        if (msx_character_idle) msx_character_idle();
+    }
+    fclose(f);
     uint32_t raw=ok?msx_character_file_size(file,(uint32_t)size):0;
     uint8_t *blob=raw?memalign(16,((size_t)raw+15u)&~(size_t)15u):NULL;
     ok=blob && msx_character_unpack(file,(uint32_t)size,blob,raw);free(file);size=(long)raw;

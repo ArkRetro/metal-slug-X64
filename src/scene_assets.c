@@ -579,12 +579,20 @@ static void begin(int coming,int keep) {
         warm_count,warm_required,(unsigned long)TICKS_TO_US(TICKS_READ()-began),planned?" (warm list planned ahead)":"");
     scene_assets_mem("scene cache");
 }
+/* Called between the reads and chunk loads of a stage: the audio service
+ * (the loads take 0.14..0.64 s, longer than the AI's two buffers) and, in
+ * actor.c, a black frame shown every ~33 ms (the original loads behind its
+ * wipe/fade 3AED8/3AEF0, with the screen black). Also between the warm-up's
+ * required chunks (main.c: the audio service only) and Mission 1's map
+ * chunks loaded again by scene_mission_unload. */
+static void (*load_idle)(void);
+void scene_assets_set_load_idle(void (*fn)(void)) {load_idle=fn;}
 void scene_assets_init(void) {
     scene_assets_begin();
     /* The warm-up started during the boot logo (scene_assets_idle); what it
      * did not reach of the required part is loaded now, synchronously. */
     uint32_t began=TICKS_READ();unsigned before=stats.warm_decodes;
-    for (unsigned i=0;i<warm_required;i++) require_chunk(warm_list[i],false);
+    for (unsigned i=0;i<warm_required;i++) {require_chunk(warm_list[i],false);if (load_idle) load_idle();}
     if (warm_next<warm_required) warm_next=warm_required;
     warming=false;
     debugf("MSX pack warm: %u/%u chunks resident before the first frame (%u in the logo's idle time, %u now in %lu us); map resident=%u startup evictions=%u\n",
@@ -669,7 +677,14 @@ const scene_image_t *scene_frame(unsigned id,unsigned frame) {
 static void rom_read(void *dst,uint32_t offset,uint32_t length) {
     assertf(offset+length<=mission_bytes,"Mission pack read");
     if (!length) return;   /* empty table (Mission 3: no actor section yet) */
-    data_cache_hit_writeback_invalidate(dst,length);dma_read(dst,mission_rom+offset,length);
+    data_cache_hit_writeback_invalidate(dst,length);
+    /* In 64 KB pieces, the load hook between them (the audio service: a
+     * stage's mission data is read whole, 57 ms for Mission 4's). */
+    for (uint32_t done=0;done<length;) {
+        uint32_t n=length-done<0x10000u?length-done:0x10000u;
+        dma_read((uint8_t *)dst+done,mission_rom+offset+done,n);done+=n;
+        if (done<length && load_idle) load_idle();
+    }
 }
 /* In order, each table whole in a run: one that does not fit the rest of
  * the current run starts the next (reserve_slots sizes them for it). */
@@ -700,6 +715,7 @@ static void load_mission_data(unsigned programs) {
     if (data_lent_bytes) {
         uint8_t *lent=d+mission_head.data_length;
         data_cache_hit_writeback_invalidate(lent,data_lent_bytes);dma_read(lent,other_rom[data_lender]+data_lent_at,data_lent_bytes);
+        if (load_idle) load_idle();
     }
     mission_data=d;mission_records=d+(version==2u?20u:12u);mission_blobs=d[6]<<8|d[7];
     stage_programs=take(programs*sizeof(stage_program_t));
@@ -715,6 +731,7 @@ static void load_mission_data(unsigned programs) {
             c[k]=v;
         }
         stage_programs[i]=(stage_program_t){tag,{c,(uint16_t)n}};
+        if (load_idle && (i&63u)==63u) load_idle();
     }
     stage_program_count=programs;
 }
@@ -797,14 +814,21 @@ static void forget_mission_chunks(void) {
 }
 /* Waits for the chunk in flight (its slot may be reserved next). */
 static void quiesce(void) {
-    while (active_chunk>=0) { if (pi_busy()) dma_wait(); else decode_active(); }
+    /* Only the chunk in flight: no request or warm-list chunk is staged
+     * after it (decode_active starts the next one). The warm list left is
+     * dropped: it was planned for the scene being left (Mission 1's map and
+     * spawns, scene_assets_begin), and draining it here took 0.8 s of the
+     * test menu's mission load with the AI unfed (QA ROM 56). */
     for (unsigned c=0;c<CHUNKS_ALL;c++) request_set(c,0);
+    warm_count=warm_next;
+    while (active_chunk>=0) { if (pi_busy()) dma_wait(); else decode_active(); }
 }
+static void mission_unload(bool mission1);
 bool scene_mission_load(unsigned mission) {
     char path[32];snprintf(path,sizeof(path),"/mission%u.pack",mission);
     uint32_t at=(uint32_t)dfs_rom_addr(path);
     if (!at) {debugf("MSX mission pack %s missing\n",path);return false;}
-    quiesce();scene_mission_unload();
+    quiesce();mission_unload(false);
     mission_rom=PhysicalAddr((void*)(uintptr_t)at);mission_bytes=(uint32_t)dfs_rom_size(path);
     static pack_header_t head __attribute__((aligned(16)));
     data_cache_hit_writeback_invalidate(&head,sizeof(head));dma_read(&head,mission_rom,sizeof(head));
@@ -851,12 +875,6 @@ bool scene_mission_load(unsigned mission) {
     debugf("MSX mission pack %s: %u stages, %lu chunks, %lu images, %lu cells, %lu bytes\n",path,head.stages,(unsigned long)head.chunks,(unsigned long)head.images,(unsigned long)head.cells,(unsigned long)mission_bytes);
     return true;
 }
-/* Called between the reads and chunk loads of a stage: the audio service
- * (the loads take 0.14..0.64 s, longer than the AI's two buffers) and, in
- * actor.c, a black frame shown every ~33 ms (the original loads behind its
- * wipe/fade 3AED8/3AEF0, with the screen black). */
-static void (*load_idle)(void);
-void scene_assets_set_load_idle(void (*fn)(void)) {load_idle=fn;}
 /* Phase patterns of the map cells: Mission 1's (scene_meta.h), then those a
  * stage adds (scene_stage_load). */
 int8_t scene_cell_patterns[SCENE_CELL_PATTERNS][8]=SCENE_CELL_PATTERNS_INIT;
@@ -873,6 +891,7 @@ static uint8_t cell_pattern(const uint16_t ph[8]) {
     if (cell_patterns==SCENE_CELL_PATTERNS) {pattern_stops++;return SCENE_CELL_STATIC;}
     memcpy(scene_cell_patterns[cell_patterns],d,8);return (uint8_t)cell_patterns++;
 }
+#define LIDLE() do {if (load_idle) load_idle();} while (0)
 bool scene_stage_load(unsigned index) {
     if (!mission_bytes || index>=mission_head.stages) return false;
     uint32_t began=TICKS_READ();
@@ -957,7 +976,7 @@ bool scene_stage_load(unsigned index) {
     mission_chunks=chunks;mission_chunk_count=mission_head.chunks;
     stage_palettes=take(32u*mission_head.palettes);rom_read(stage_palettes,mission_palettes_at,32u*mission_head.palettes);
     pack_native(stage_palettes,"2",16u*mission_head.palettes);
-    if (load_idle) load_idle();
+    LIDLE();
     /* Cells: 22-byte records (u8 layer, 8 image ids) converted to the
      * 8-byte scene_map_cell_t, the image
      * ids rebased to the stage's images; an animated cell's phase deltas
@@ -976,11 +995,11 @@ bool scene_stage_load(unsigned index) {
         for (unsigned k=0;k<8;k++) ph[k]=(uint16_t)((r[6+2*k]<<8|r[7+2*k])-ps.image_first);
         c.layer=r[0];c.x=(int16_t)(r[2]<<8|r[3]);c.y=(int16_t)(r[4]<<8|r[5]);c.phase=ph[0];c.anim=cell_pattern(ph);
         memcpy(&stage_cells[i],&c,sizeof(c));
-        if (load_idle && (i&1023u)==1023u) load_idle();
+        if ((i&1023u)==1023u) LIDLE();
     }
     free(raw);
     if (pattern_stops) debugf("MSX stage %u cells: %u animated cells drawn with their first image (explicit stop: more than %u phase patterns or a delta beyond int8)\n",index+1,pattern_stops,SCENE_CELL_PATTERNS);
-    if (load_idle) load_idle();
+    LIDLE();
     /* Images: 8-byte records (page, palette, y, height) read at the end of
      * their table and expanded forward (never over an unread record). */
     stage_images=take(images*sizeof(scene_image_t));stage_image_total=images;
@@ -992,7 +1011,7 @@ bool scene_stage_load(unsigned index) {
         if (page<min_page) min_page=page;
         if (page>max_page) max_page=page;
     }
-    if (load_idle) load_idle();
+    LIDLE();
     /* Actors: descriptors (first rebased after the native bank's frames),
      * 12-byte parts expanded forward from the end of their table as the
      * map images, the resource map. */
@@ -1028,13 +1047,13 @@ bool scene_stage_load(unsigned index) {
     rom_read(stage_resources,mission_actors_at+8u*mission_head.actors+12u*mission_head.actor_images,4u*mission_head.resources);
     pack_native(stage_resources,"22",mission_head.resources);
     for (unsigned i=0;i<mission_head.resources;i++) stage_resources[i].palette=(uint16_t)(SCENE_PALETTE_COUNT+stage_resources[i].palette);
-    if (load_idle) load_idle();
+    LIDLE();
     /* Grid, its stamp copy and the unknown mask. */
     uint8_t *g=take(grid),*dyn=take(grid),*unknown=NULL,*ring=ps.rows>32u?take(4096u):NULL;rom_read(g,ps.grid,grid);
     if (ps.unknown) {unknown=take((grid+7)/8);rom_read(unknown,ps.unknown,(grid+7)/8);}
     const uint8_t *blob[3];
     for (unsigned b=0;b<3;b++) {uint8_t *d=take(ps.blob[b].length);if (ps.blob[b].length) rom_read(d,ps.blob[b].offset,ps.blob[b].length);blob[b]=d;}
-    if (load_idle) load_idle();
+    LIDLE();
     /* Map patches: their table and the split of the cells (the patch
      * cells are the stage's last). */
     unsigned patches=ps.patch_count<SCENE_STAGE_PATCHES?ps.patch_count:SCENE_STAGE_PATCHES,normal=cells;
@@ -1045,7 +1064,9 @@ bool scene_stage_load(unsigned index) {
     void *strip_items=take(SCENE_STRIP_ITEMS*SCENE_STRIP_ENTRY_BYTES),*strip_groups=take(SCENE_STRIP_GROUPS*SCENE_STRIP_ENTRY_BYTES);
     const uint8_t *dyn_data[SCENE_STAGE_DYNAMIC_MAPS];
     for (unsigned i=0;i<dmaps;i++) {uint8_t *d=take(recon_dyn[i].length);rom_read(d,ps.recon_offset+recon_dyn[i].offset,recon_dyn[i].length);dyn_data[i]=d;}
+    LIDLE();
     load_mission_data(data_programs);
+    LIDLE();
     for (unsigned r=0;r<reserve_runs;r++) data_cache_hit_writeback(reserve[r].mem,reserve[r].used);
     stage=(scene_stage_t){.mission=mission_head.mission,.index=index,.descriptor=ps.descriptor,.width=ps.width,.camera_max=ps.camera_max,
         .backdrop=ps.backdrop,.columns=ps.columns,.rows=ps.rows,.grid_row0=ps.origin_y,.grid=g,.grid_dynamic=dyn,.ring=ring,.unknown=unknown,
@@ -1067,16 +1088,20 @@ bool scene_stage_load(unsigned index) {
      * builds, whose reference pass draws them through the tiles). */
     unsigned prerendered=scene_prerender_open(prerender_mem,SCENE_PALETTE_COUNT)?scene_prerender_layers():0u;
     if (MSX_BG_CRC) prerendered=0;
-    for (unsigned i=0;i<cells;i++) for (unsigned k=0;k<8;k++) {
-        if (stage_cells[i].layer<4 && stage_cells[i].anim==SCENE_CELL_STATIC && (prerendered>>stage_cells[i].layer&1u)) break;
-        unsigned c=SCENE_CHUNK_COUNT+stage_images[scene_cell_phase(&stage_cells[i],k)].page/8u-SCENE_MISSION_PAGE_BASE/8u;
-        if (!bit_get(map_bits,c)) {bit_put(map_bits,c,true);bit_put(pinned_bits,c,true);map_chunks++;}
+    LIDLE();
+    for (unsigned i=0;i<cells;i++) {
+        for (unsigned k=0;k<8;k++) {
+            if (stage_cells[i].layer<4 && stage_cells[i].anim==SCENE_CELL_STATIC && (prerendered>>stage_cells[i].layer&1u)) break;
+            unsigned c=SCENE_CHUNK_COUNT+stage_images[scene_cell_phase(&stage_cells[i],k)].page/8u-SCENE_MISSION_PAGE_BASE/8u;
+            if (!bit_get(map_bits,c)) {bit_put(map_bits,c,true);bit_put(pinned_bits,c,true);map_chunks++;}
+        }
+        if ((i&1023u)==1023u) LIDLE();   /* 21349 cells (Mission 4): 0.12 s */
     }
     unsigned before=stats.loads;
-    if (load_idle) load_idle();
-    for (unsigned c=SCENE_CHUNK_COUNT;c<SCENE_CHUNK_COUNT+mission_chunk_count;c++) if (bit_get(map_bits,c)) {require_chunk(c,true);if (load_idle) load_idle();}
+    LIDLE();
+    for (unsigned c=SCENE_CHUNK_COUNT;c<SCENE_CHUNK_COUNT+mission_chunk_count;c++) if (bit_get(map_bits,c)) {require_chunk(c,true);LIDLE();}
     /* Pinned player banks evicted by the reservation come back too. */
-    for (unsigned c=0;c<SCENE_CHUNK_COUNT;c++) if (bit_get(pinned_bits,c) && !resident_chunk(c)) {require_chunk(c,true);if (load_idle) load_idle();}
+    for (unsigned c=0;c<SCENE_CHUNK_COUNT;c++) if (bit_get(pinned_bits,c) && !resident_chunk(c)) {require_chunk(c,true);LIDLE();}
     map_resident_all=true;
     debugf("MSX stage load mission %u stage %u: descriptor %06lX %u cells %u images grid %ux%u%s, tables %u KB in %u slots, map %u chunks (%u loads) in %lu us\n",
         stage.mission,index+1,(unsigned long)ps.descriptor,cells,images,ps.columns,ps.rows,unknown?" (unknown cells masked)":"",
@@ -1084,17 +1109,23 @@ bool scene_stage_load(unsigned index) {
     stats.misses=stats.sync_misses=0;
     return true;
 }
-void scene_mission_unload(void) {
+/* The loaded pack's chunks and tables dropped; Mission 1's map pinned and
+ * loaded again only when the game goes back to it (`mission1`), not when
+ * another pack follows at once (scene_mission_load: those chunks were then
+ * loaded only to be unpinned again, ~37 synchronous loads). */
+static void mission_unload(bool mission1) {
     if (!mission_bytes) return;
     quiesce();release_reserved();forget_mission_chunks();scene_prerender_close();
     stage_on=false;stage_rom_gen++;mission_chunk_count=0;mission_bytes=0;mission_chunks=NULL;
-    /* Mission 1's map pinned and resident again. */
     map_chunks=0;
+    if (!mission1) {debugf("MSX mission pack unloaded\n");return;}
+    /* Mission 1's map pinned and resident again. */
     for (unsigned c=0;c<SCENE_CHUNK_COUNT;c++) if (bit_get(map_bits,c)) {bit_put(pinned_bits,c,true);map_chunks++;}
-    for (unsigned c=0;c<SCENE_CHUNK_COUNT;c++) if (bit_get(pinned_bits,c) && !resident_chunk(c)) require_chunk(c,true);
+    for (unsigned c=0;c<SCENE_CHUNK_COUNT;c++) if (bit_get(pinned_bits,c) && !resident_chunk(c)) {require_chunk(c,true);if (load_idle) load_idle();}
     map_resident_all=capacity>=warm_required+SCENE_EXPANDED_STREAM_SLOTS;
     debugf("MSX mission pack unloaded: Mission 1 map pinned again\n");
 }
+void scene_mission_unload(void) {mission_unload(true);}
 const scene_map_cell_t *scene_map_cells(unsigned *count) {
     if (stage_on) {*count=stage.cell_count;return stage_cells;}
     *count=SCENE_MAP_CELL_COUNT;return scene_map_cells_data;

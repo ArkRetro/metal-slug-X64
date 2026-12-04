@@ -797,3 +797,115 @@ Corrección: `msx_cinematic_set_wait_hook(msx_audio_idle)` (`main.c`):
 cambia el contenido del audio ni de los fotogramas (CRC `cab22096` y
 `342b3c8e` iguales). ares tras el cambio: `underruns=0` en la espera con 3
 movimientos y en `confirm`.
+
+## 21. QA de la ROM 56: cargas sin servir el AI y primer fotograma (carril M, 4-XII)
+
+**Diagnóstico nuevo en el registro.** `msx_audio_service` escribe en cada
+`underrun` `MSX AUDIO underrun gap_us=… after <ra> before <ra>`: el tiempo desde
+el servicio anterior y las direcciones de retorno de las dos llamadas
+(`mips64-elf-addr2line -f -e build/mslugx-explorer.elf`). En SOLDIER SELECT y
+las demás películas, `MSX CINE <película> underrun at <fotograma>: wait_us …
+prev decode_us … draw_us … idle_us … (prefetch … prepare … plan … preload …)`
+reparte la vuelta anterior del bucle por fases. El AI tiene dos búferes de
+40 ms (`audio_init(32000,2)`, `CALC_BUFFER` = frecuencia/25): un hueco de 46 ms
+entre servicios ya dio un `underrun` en ares.
+
+**Qué hacía el primer fotograma** (QA2, menú de pruebas → M4: `sim=1889793`,
+`asset=500148` µs; sondas temporales, no integradas):
+
+| Fase | µs | Servicio del AI |
+| --- | --- | --- |
+| `scene_mission_load` → `quiesce` | 818 459 | ninguno |
+| `msx_overlay_mission` | 16 314 | ninguno |
+| `scene_stage_load` (61 trozos del mapa, tablas 943 KB) | 932 000 | entre pasos (`load_idle`), hueco máximo 123 ms (marcado de los trozos de 21 349 celdas) |
+| `scene_renderer_stage_changed` (torre 6, parches 39, índice 47 ms) | 92 257 | ninguno |
+| `msx_game_begin_stage` | 16 832 | ninguno |
+
+`quiesce` esperaba «el trozo en vuelo», pero `decode_active` arranca el
+siguiente y `start_next` tomaba la lista de calentamiento de la Misión 1
+(`warm=348`, 49 cargados): vaciaba los ~300 que quedaban (mapa y primeros
+enemigos de la M1) solo para tirarlos al cargar el paquete de otra misión.
+
+**Cambios** (ninguno toca la lógica del juego, el contenido de las cargas ni el
+orden vblank/mezcla del bucle normal):
+
+- `quiesce` termina solo el trozo en vuelo: borra las peticiones y deja la lista
+  de calentamiento donde está (`warm_count=warm_next`) antes de esperar; lo que
+  quedaba de ella era de la escena que se abandona.
+- `scene_mission_load` ya no vuelve a fijar y cargar el mapa de la M1 al cambiar
+  de paquete (`mission_unload(false)`; `scene_mission_unload`, que vuelve a la
+  M1 tras GAME OVER o R, sí lo hace, con el servicio del audio entre trozos).
+- El gancho de carga (`load_idle`: audio y, en `actor.c`, un fotograma negro cada
+  33 ms) también en: las lecturas de la ROM del paquete en piezas de 64 KB
+  (`rom_read`; los datos de misión de la M4, 57 ms de una vez), el marcado de
+  los trozos del mapa (cada 1024 celdas), los programas de la misión (cada 64),
+  y los trozos obligatorios del calentamiento de `actor_init`.
+- `scene_renderer_set_load_idle(msx_audio_idle)`: el servicio entre los pasos
+  de `scene_renderer_stage_changed`, tras cada parche de mapa y antes de cada
+  capa del índice de celdas (`scene_cull_idle`); en `load_stage`, entre la
+  música, el cambio de escena y `msx_game_begin_stage`; en `enter_mission`,
+  alrededor de la superposición.
+- Entrada → juego: servicio tras cada efecto residente (`game_audio_init`, 110
+  ficheros), tras la comprobación de la película de entrada (20 ms) y entre las
+  piezas de Marco/del personaje que el arranque no precargó
+  (`marco_renderer_preload` en bucle, 0,19 s con Eri); entre el logo y el título.
+
+**Medida con `qa_play.py`** (misma ROM 56 salvo esto, mismas entradas; antes:
+`qa56/runs`, después: `m/after`; «primer fotograma» = `cpu` del fotograma que
+precede al primer `multi-step`; `underruns` acumulados al final de 75 s de
+juego, arranque incluido):
+
+| Ejecución | Primer fotograma antes → después | `underruns` antes → después |
+| --- | --- | --- |
+| `c0_m4` (Marco, M4) | 1 921 ms → 1 096 ms | 5 → **0** |
+| `c1_m2s2` (Eri, M2 etapa 2) | 1 048 ms → 218 ms | 5 (+1 en SELECT) → 2 |
+| `c2_m5s3` (Tarma, M5 etapa 3) | 1 223 ms → 397 ms | 6 → 1 |
+| `c0_m6s1` (Marco, M6) | 1 786 ms → 959 ms | 5 → **0** |
+| `c1_m5s2` (Eri, M5 etapa 2) | 1 115 ms → 297 ms | 6 (+1 en SELECT) → 1 |
+
+El primer fotograma de la M4/M6 sigue en ~1 s: es la carga de la etapa
+(61 trozos del mapa y 0,9 MB de tablas), con fotogramas negros cada 33 ms y el
+AI servido; se reparte, no se acorta más sin cambiar qué se carga antes del
+primer fotograma. Los `underruns` que quedan: (1) la carga del paquete del
+personaje (`actor_select_character`, 165–172 ms, una lectura y una
+descompresión de una vez) entre SOLDIER SELECT y su elección, con la música ya
+parada (no se oye; pendiente: trocear `msx_character_unpack`); (2) en `c1_m2s2`,
+el primer fotograma dibujado tras la carga (42 ms entre el servicio de mitad de
+`actor_draw` y el del bucle: dibujo, carril R).
+
+**QA3b (SOLDIER SELECT con Eri, 2 de 6).** En la QA de la ROM 56 el `underrun`
+cae durante la película de SELECT (antes de la espera y del cursor), no en el
+movimiento del cursor que corrigió B86. En ares se reprodujo una vez con Marco
+(hueco de 46 ms entre dos servicios del bucle de la película, `main.c`); en 6
+ejecuciones con el diagnóstico nuevo, 0. Pendiente: la fase (la línea `MSX CINE
+select underrun at …` la dirá cuando vuelva a pasar).
+
+**QA6 (peticiones `unmapped`).** La línea periódica `MSX AUDIO sfx …` termina
+ahora en `unmapped_ids=XXXX:n,…` (palabras pedidas por el juego sin efecto en
+la política, acumuladas desde el arranque; `game_audio.c`). Con ella, las
+ejecuciones de la QA de la ROM 56 dan 9 palabras: `105C` (M4), `10F0`,
+`10F1`, `1143`, `1144` (M2 y M5), `10AA`, `113F`, `1136` (M6, `1136` es la voz
+MISSION 6 START) y `1139` (M5 etapa 2). Las nueve tienen cabecera y pistas en el
+driver Z80 (`tools/sound_driver_table.py`; grupo/prioridad: `105C` 7/15,
+`10F0`/`10F1` 19/120, `1143`/`1144` 2/30, `10AA` 10/130, `113F` 2/2, `1136`
+3/1) y suenan en el render aislado de MAME 0.264
+(`render_sound_commands.py`, estado OK: 1,117 / 0,27 / 1,042 / 1,298 / 0,701 /
+0,429 / 1,778 / 2,407 s). Se empaquetaron con `pack_game_audio.py` (125 146
+bytes, `filesystem/audio/`, fuera de git), se añadieron a
+`data/sound_map.json` y `data/sound_policy.json` (sin pares medidos: grupo,
+prioridad y lista de corte salen de la cabecera del driver al compilar
+`src/msx_sfx_policy.h`, 119 efectos y 22 canales) y se leen de `rom:/`
+(`streamed()`, sin RAM). `1139` ya tenía su WAV64 pero no entrada en la
+política. Comprobado: `check_sfx_assets`, `test_msx_sfx` (5 402 pares medidos
+iguales) y `test_wav64_vadpcm`; en ares `c2_m5s3` pasa de `unmapped=55`
+(`1144:30,10F1:25`) a `unmapped=0` y `c0_m6s1` de `unmapped=25`
+(`1136:1,10AA:23,113F:1`) a `unmapped=0`. Pendiente: medir en MAME los pares de corte
+de las palabras nuevas con el resto (hoy solo rige la regla del driver).
+
+**Fin de las películas.** El CRC de los píxeles (20 ms) se calculaba dos veces
+al cerrar la película de entrada (líneas `MSX CINE`/`MSX INTRO complete`): con
+la apertura del audio, 47 ms sin servir el AI antes de `game_audio_init`
+(`c0_m6s1`, `underrun gap_us=47134` entre `main.c:190` y `game_audio.c:133`).
+Ahora se calcula una vez y se sirve el AI después. Con esa ROM: `c0_m6s1`
+`underruns=0` y `unmapped=0`; `c1_m2s2` `underruns=1` (solo la carga del
+paquete de Eri, 173 ms) y `unmapped=0`.

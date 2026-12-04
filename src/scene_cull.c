@@ -5,6 +5,7 @@ bool scene_cell_index_build(scene_cell_index_t *index,const scene_map_cell_t *ce
     scene_cell_run_t *runs=malloc((count?count:1)*sizeof(*runs));
     return scene_cell_index_build_into(index,cells,count,order,runs);
 }
+void (*scene_cull_idle)(void);
 bool scene_cell_index_build_into(scene_cell_index_t *index,const scene_map_cell_t *cells,unsigned count,uint16_t *order,scene_cell_run_t *run_memory) {
     *index=(scene_cell_index_t){.cells=cells,.count=count,.layer_major=true};
     if (count>UINT16_MAX) return false;
@@ -16,6 +17,7 @@ bool scene_cell_index_build_into(scene_cell_index_t *index,const scene_map_cell_
     }
     unsigned at=0,runs=0;
     for (unsigned layer=0;layer<SCENE_CULL_LAYERS;layer++) {
+        if (scene_cull_idle) scene_cull_idle();
         index->layer_runs[layer]=runs;
         for (unsigned i=0;i<count;i++) {
             if (cells[i].layer!=layer) continue;

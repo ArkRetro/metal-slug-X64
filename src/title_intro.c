@@ -15,9 +15,11 @@ bool msx_title_intro(const char *next) {
   * sound commands 012160/0122AE drop when it is 0 (MAME 0.264, euro BIOS,
   * 10FD8D = 0: no command from frame 335 to the coin; docs/OPCIONES.md). */
  bool sound=neo_softdip[NEO_DIP_DEMO_SOUND]!=0;
+ msx_audio_idle();   // the logo's end to the title's loop: 66 ms with the AI unfed otherwise
  if(sound && !msx_audio_open(MSX_AUDIO_MUSIC,"rom:/title-motion.wav64")) {msx_cinematic_close();return false;}
+ msx_audio_idle();
  // Prepare the initial RDP path before starting the synchronized timeline.
- msx_frames_stage("title");msx_cinematic_draw(display_get());msx_frames_present();
+ msx_frames_stage("title");msx_cinematic_draw(display_get());msx_frames_present();msx_audio_idle();
  if(sound && !msx_audio_play(MSX_AUDIO_MUSIC,false,.8f)) {msx_cinematic_close();return false;}
  bool previous=true,skipped=false;unsigned rendered=0,unique=0,dropped=0,last=~0u;
  debugf("MSX TITLE start crc=%08lx audio=%u\n",(unsigned long)first_crc,msx_audio_playing(MSX_AUDIO_MUSIC));

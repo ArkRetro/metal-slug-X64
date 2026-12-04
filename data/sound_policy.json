@@ -17684,6 +17684,51 @@
     "sfx_1089>vehicle_smoke": "cut",
     "vehicle_smoke>sfx_1089": "cut"
    }
+  },
+  "sfx_105c": {
+   "word": "105C",
+   "pairs": {},
+   "driver_rule": "QA ROM 56 (AUDIO_JUEGO.md 21): group, priority and stop list from the Z80 header (compile_sound_policy.py); no measured pairs"
+  },
+  "sfx_10f0": {
+   "word": "10F0",
+   "pairs": {},
+   "driver_rule": "QA ROM 56 (AUDIO_JUEGO.md 21): group, priority and stop list from the Z80 header (compile_sound_policy.py); no measured pairs"
+  },
+  "sfx_10f1": {
+   "word": "10F1",
+   "pairs": {},
+   "driver_rule": "QA ROM 56 (AUDIO_JUEGO.md 21): group, priority and stop list from the Z80 header (compile_sound_policy.py); no measured pairs"
+  },
+  "sfx_1143": {
+   "word": "1143",
+   "pairs": {},
+   "driver_rule": "QA ROM 56 (AUDIO_JUEGO.md 21): group, priority and stop list from the Z80 header (compile_sound_policy.py); no measured pairs"
+  },
+  "sfx_1144": {
+   "word": "1144",
+   "pairs": {},
+   "driver_rule": "QA ROM 56 (AUDIO_JUEGO.md 21): group, priority and stop list from the Z80 header (compile_sound_policy.py); no measured pairs"
+  },
+  "sfx_10aa": {
+   "word": "10AA",
+   "pairs": {},
+   "driver_rule": "QA ROM 56 (AUDIO_JUEGO.md 21): group, priority and stop list from the Z80 header (compile_sound_policy.py); no measured pairs"
+  },
+  "sfx_113f": {
+   "word": "113F",
+   "pairs": {},
+   "driver_rule": "QA ROM 56 (AUDIO_JUEGO.md 21): group, priority and stop list from the Z80 header (compile_sound_policy.py); no measured pairs"
+  },
+  "sfx_1136": {
+   "word": "1136",
+   "pairs": {},
+   "driver_rule": "QA ROM 56 (AUDIO_JUEGO.md 21): group, priority and stop list from the Z80 header (compile_sound_policy.py); no measured pairs"
+  },
+  "sfx_1139": {
+   "word": "1139",
+   "pairs": {},
+   "driver_rule": "QA ROM 56 (AUDIO_JUEGO.md 21): group, priority and stop list from the Z80 header (compile_sound_policy.py); no measured pairs"
   }
  },
  "channels": [

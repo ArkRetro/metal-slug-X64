@@ -1085,6 +1085,73 @@
    "event": "the credits' music: the node 0A4408 of the stage 0x2C (created by the sub-script of the figures 0A8C62) asks for 0x31 (0120F8) once, after its +6E updates; faded by the node 0A453A (01228C with its +6E) at the end of the credits",
    "music": true,
    "frames": 24000
+  },
+  {
+   "label": "sfx_105c",
+   "word": "105C",
+   "callers": [
+    "083F28"
+   ],
+   "event": "Mission 4 (QA c0_m4: 2 requests): routine 083F28 (neo_m3enemy.c case 0x83f28). QA ROM 56 (carril M, 4-XII): requested by the translated routine in ares with no effect in the cartridge (MSX AUDIO unmapped_ids); driver header with a track (tools/sound_driver_table.py)"
+  },
+  {
+   "label": "sfx_10f0",
+   "word": "10F0",
+   "callers": [
+    "0368C2",
+    "03603C"
+   ],
+   "event": "Missions 2/6 (QA c1_m2s2: 9): the drone 0368C2/03603C dying (neo_drone.c). QA ROM 56 (carril M, 4-XII): requested by the translated routine in ares with no effect in the cartridge (MSX AUDIO unmapped_ids); driver header with a track (tools/sound_driver_table.py)"
+  },
+  {
+   "label": "sfx_10f1",
+   "word": "10F1",
+   "callers": [
+    "08A00A"
+   ],
+   "event": "Mission 5 stage 3 (QA c2_m5s3: 25): the sewer actor 08A00A (neo_m5sewer.c), with 1144. QA ROM 56 (carril M, 4-XII): requested by the translated routine in ares with no effect in the cartridge (MSX AUDIO unmapped_ids); driver header with a track (tools/sound_driver_table.py)"
+  },
+  {
+   "label": "sfx_1143",
+   "word": "1143",
+   "callers": [
+    "082EAA",
+    "069484",
+    "067C62"
+   ],
+   "event": "Mission 2 (QA c1_m2s2: 2): rope soldier 082EAA (neo_m2traps.c), rebel 069484 / 067C62 (neo_rebel3.c). QA ROM 56 (carril M, 4-XII): requested by the translated routine in ares with no effect in the cartridge (MSX AUDIO unmapped_ids); driver header with a track (tools/sound_driver_table.py)"
+  },
+  {
+   "label": "sfx_1144",
+   "word": "1144",
+   "callers": [
+    "083350",
+    "08A00A",
+    "0691D2"
+   ],
+   "event": "Missions 2/5 (QA c1_m2s2: 16, c2_m5s3: 30): rope 083350 (neo_m2traps.c), sewer 08A00A (neo_m5sewer.c), rebel 0689D2 (neo_rebel3.c). QA ROM 56 (carril M, 4-XII): requested by the translated routine in ares with no effect in the cartridge (MSX AUDIO unmapped_ids); driver header with a track (tools/sound_driver_table.py)"
+  },
+  {
+   "label": "sfx_10aa",
+   "word": "10AA",
+   "callers": [
+    "028F5E"
+   ],
+   "event": "Missions 5/6 (QA c0_m6s1: 23, c1_m5s2: 4): routine 028F5E (neo_m3enemy.c). QA ROM 56 (carril M, 4-XII): requested by the translated routine in ares with no effect in the cartridge (MSX AUDIO unmapped_ids); driver header with a track (tools/sound_driver_table.py)"
+  },
+  {
+   "label": "sfx_113f",
+   "word": "113F",
+   "callers": [],
+   "event": "Mission 6 (QA c0_m6s1: 1): word from a table (caller not located). QA ROM 56 (carril M, 4-XII): requested by the translated routine in ares with no effect in the cartridge (MSX AUDIO unmapped_ids); driver header with a track (tools/sound_driver_table.py)"
+  },
+  {
+   "label": "sfx_1136",
+   "word": "1136",
+   "callers": [
+    "060878"
+   ],
+   "event": "MISSION 6 START voice: 0607DE requests 607D2[mission] at 060878 (1131..1136 for Missions 1..6; QA c0_m6s1: 1). QA ROM 56 (carril M, 4-XII): requested by the translated routine in ares with no effect in the cartridge (MSX AUDIO unmapped_ids); driver header with a track (tools/sound_driver_table.py)"
   }
  ]
 }

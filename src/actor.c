@@ -120,7 +120,8 @@ static bool load_stage(void) {
      * the descriptor's music is requested again (018412..01842E). */
     if (game.flow.record_index==0) game_audio_mission_start();
     game_audio_stage_music(neo_mission_music(&game.flow));   /* 018412..01842E */
-    scene_renderer_stage_changed();
+    msx_audio_idle();
+    scene_renderer_stage_changed();msx_audio_idle();   /* 0.1 s for Mission 4: the audio is served between its steps too */
     /* The stage's own ROM data in the pack (Mission 3 'MSXR': the dynamic
      * maps of the platform 0B9286 and the others) for the generic actors. */
     ga_rom_set_extra(scene_stage_rom);neo_world_set_program_extra(scene_stage_program);
@@ -134,7 +135,9 @@ static bool load_stage(void) {
     const uint8_t *rec=ga_rom(game.flow.record+0xeu);
     uint32_t entry=rec?(uint32_t)rec[0]<<24|(uint32_t)rec[1]<<16|(uint32_t)rec[2]<<8|rec[3]:0;
     const uint8_t *er=entry?ga_rom(entry):NULL;
+    msx_audio_idle();
     msx_game_begin_stage(&game,&ws,start_x,st->camera_max);
+    msx_audio_idle();
     if (er && er[8]==2u) {
         /* 0196E8: x - the root's x (-10 at the stage start) when +4 is set, y +
          * 100 - the root's y (100) when +5 is set; 0C15B4 waits for the stage
@@ -164,11 +167,14 @@ static bool load_stage(void) {
 static bool enter_mission(void) {
     for (unsigned k=0;k<40 && !game.flow.load && game.flow.state!=NEO_MISSION_PLAYING;k++) neo_mission_update(&game.flow);
     if (!scene_mission_load(game.flow.index+1u)) return false;
+    msx_audio_idle();
     msx_overlay_mission(game.flow.index+1u);   /* the mission's boss code (src/msx_overlay.h) */
+    msx_audio_idle();
     return load_stage();
 }
 static void leave_mission(void) {
     if (!scene_stage()) return;
+    scene_assets_set_load_idle(msx_audio_idle);   /* Mission 1's map chunks loaded again: the audio served between them */
     scene_mission_unload();neo_collision_set_grid(NULL,NULL,NULL,0,0);scene_renderer_stage_changed();
 }
 static void reset_game(void) {
@@ -321,7 +327,13 @@ void actor_init(void) {
     assertf(msx_game_layout==MSX_GAME_LAYOUT,"stale gameplay object: msx_game_t layout %08lx, actor.c %08lx (rebuild)",
         (unsigned long)msx_game_layout,(unsigned long)MSX_GAME_LAYOUT);
     uint32_t began=TICKS_READ();int k[6];k[0]=heap_used_kb();
+    /* The audio served between the warm-up's chunk loads and the steps of
+     * a stage change (the entry's handoff: 0.4 s with the AI unfed). */
+    scene_assets_set_load_idle(msx_audio_idle);scene_renderer_set_load_idle(msx_audio_idle);
     scene_assets_init();uint32_t t1=TICKS_READ();k[1]=heap_used_kb();scene_renderer_init();uint32_t t2=TICKS_READ();k[2]=heap_used_kb();reset_game();uint32_t t3=TICKS_READ();k[3]=heap_used_kb();
+    /* The parts the boot movies' spare time did not load (another
+     * character's: 0.19 s), one at a time with the audio served between. */
+    while (marco_renderer_preload(TICKS_READ()+TICKS_FROM_MS(30),0)) msx_audio_idle();
     marco_native=marco_renderer_load();uint32_t t4=TICKS_READ();k[4]=heap_used_kb();
     hud_renderer_init();uint32_t t5=TICKS_READ();k[5]=heap_used_kb();
     scene_assets_check_budget();

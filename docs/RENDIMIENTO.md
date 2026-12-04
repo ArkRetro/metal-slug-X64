@@ -1757,7 +1757,9 @@ estimado): se anota hasta dónde llegó la cámara.
 En M6s1 con la misma cámara (parada en 1056, la base y la tanda con 1, 4 y 5)
 las ventanas estables pasan de 63–98 a 32–45 `multi`. En M5s1 las dos tandas
 nuevas se quedaron en la cámara 600 (43 de los 45 enemigos que la sueltan,
-`MSX defeated=`); las de la base, en 880. Ninguno de los ficheros cambiados
+`MSX defeated=`); las de la base, en 880. Una tercera tanda nueva de 130 s
+pasa de 600 a las ≈ 4100 actualizaciones y llega a 880 (77 enemigos): es el
+mando, que acierta antes o después, no un bloqueo. Ninguno de los ficheros cambiados
 es lógica del juego (`gameplay`, `neo_*` intactos; las 219 familias y
 el resto de `make check` iguales, salvo los 2 pasos bloqueados por datos).
 

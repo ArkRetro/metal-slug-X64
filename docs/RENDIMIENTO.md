@@ -1819,8 +1819,30 @@ ROM de `ccr` 2e6a40f1:
    esos 93 KB, el montón sin bloques (~450 KB en M4: 276 + 175) pasaría a ~545 y
    un juego de 16 bloques (16 × 11,1 ≈ 178 KB, más uno en curso) cabría
    sobre los 288.
-4. Corregir la cuenta (`SCENE_RESERVE_GAME_KB` ≥ precargado + 93) cuesta
-   6 ranuras (216 → ~210) y el carril tiene el suelo de 216: no se ha hecho.
-   Las vías son liberar ~93 KB del port antes del caché (sin tocar audio ni
-   carga de fase) o aceptar las 210 ranuras; queda para decidir.
+4. Corregir la cuenta (`SCENE_RESERVE_GAME_KB` ≥ precargado + lo de
+   después del caché) cuesta ranuras; decidido con la prueba A/B siguiente.
+
+**A/B (ccr 01255918).** Regla: `SCENE_RESERVE_GAME_KB` ≥ precargado +
+lo que `actor_init` reserva después del caché, los dos en bytes en la línea
+`MSX CACHE` (nueva: `preloaded=… B (credited …) after the cache … B`):
+720960 + 94992 = 815952 B ≤ **800 KB** (antes 672, con el crédito recortado).
+A = 672 (215 ranuras en ccr, 496 KB libres al cargar); B = 800 (**209**
+ranuras, 592 KB libres; el suelo es 208). ares, `qa_play` 75 s, una
+instancia; `multi` por ventana de 300 con la cámara de esa ventana
+(`multi@cámara`). Los recorridos difieren por el mando: se comparan las
+ventanas con la cámara parada en el mismo sitio.
+
+| Fase | A: ventanas con la cámara parada | B: ídem | cargas/fallos de caché hasta ese punto, A → B | underruns | mínimo libre A → B |
+| --- | --- | --- | --- | ---: | ---: |
+| M4 (cámara 1000) | 12 10 12 12 24 (media 14,0) | 5 41 3 3 6 0 2 0 2 (6,9) | 280/87 → 269/95 al llegar; 362/151 → 369/164 al final | 0 / 0 | 274 → 303 KB |
+| M5s1 (cámara 600) | 25 3 18 6 16 0 (11,3) | 55 7 6 7 10 0 0 0 0 (9,4) | 293/137 → 293/138 | 0 / 0 | 279 → 382 KB |
+| M6s1 (cámara 1049 / 978) | 16 24 20 34 30 28 36 (26,9) | 19 0 0 0 0 1 0 0 (2,5) | — (otro punto) | 0 / 0 | 273 → 266 KB |
+| M6s1, 2.ª pareja (cámara 981) | 39 16 22 29 27 29 33 (27,9) | 0 0 0 0 0 2 0 0 (0,25) | 275/93 → 301/105 al llegar; 298/103 → 305/108 al final | 0 / 0 | 273 → 266 KB |
+
+Primer fotograma tras la carga igual (M4 +1066/+1068 ms, M5s1 +408/+408,
+M6s1 +925/+922). Ningún fallo, aserción ni `RAM budget` en las ocho
+ejecuciones; `check-core` PASS. Con la cámara en marcha las ventanas
+quedan parecidas (el coste ahí no es el fondo). En M6s1 el mínimo libre
+baja 7 KB con B (hay más bloques en vuelo, siempre grabados con ≥ 288
+libres); sigue por encima del margen de 256. Se queda B.
 

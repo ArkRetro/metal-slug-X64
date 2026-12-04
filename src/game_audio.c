@@ -31,6 +31,14 @@ static unsigned port_shots(const msx_game_t *g) {return g->shots-g->h_shots-g->c
 static unsigned shots,vehicle_health,vehicle_frame,vehicle_state;
 static bool complete;
 static unsigned frames;
+/* QA6: the words requested with no effect of their own (msx_sfx_lookup),
+ * with their counts, listed on the periodic "MSX AUDIO sfx" line. */
+enum { UNMAPPED_IDS=12 };
+static struct {uint16_t word;uint16_t count;} unmapped_ids[UNMAPPED_IDS];static unsigned unmapped_kinds;
+static void note_unmapped(uint16_t word) {
+    for (unsigned i=0;i<unmapped_kinds;i++) if (unmapped_ids[i].word==word) {if (unmapped_ids[i].count<0xffffu) unmapped_ids[i].count++;return;}
+    if (unmapped_kinds<UNMAPPED_IDS) unmapped_ids[unmapped_kinds++]=(typeof(unmapped_ids[0])){word,1};
+}
 static unsigned mixer_of(unsigned channel) {return MSX_AUDIO_EFFECT_MIXER+channel;}
 _Static_assert((int)MSX_SFX_CHANNELS<=(int)MSX_AUDIO_EFFECT_CHANNELS,"one mono mixer channel per driver channel");
 /* The beam's sustained 10F8 (5 s window, 88 KB) is not
@@ -101,7 +109,9 @@ static bool streamed(unsigned i) {
         || w==0x1125u || w==0x114eu    /* the death voices of Eri and Fio (docs/PERSONAJES.md): no RAM for them */
         || w==0x1089u                  /* B75: the vehicles' hit recoil (21 KB), no RAM either (ANIMACIONES_DANO.md) */
         || w==0x108au || w==0x108bu    /* B75: the vehicles' hit sounds 108A/108B (AUDIO_JUEGO.md 19) */
-        || w==0x1087u;                 /* Tarma's death voice (AUDIO_JUEGO.md 19) */
+        || w==0x1087u                  /* Tarma's death voice (AUDIO_JUEGO.md 19) */
+        || w==0x105cu || w==0x10f0u || w==0x10f1u || w==0x1143u || w==0x1144u
+        || w==0x10aau || w==0x113fu || w==0x1136u || w==0x1139u; /* QA ROM 56 unmapped words (AUDIO_JUEGO.md 21): from the ROM, no RAM */
 }
 void game_audio_preload(void) {
     if (!msx_ramfs_init()) return;
@@ -118,7 +128,7 @@ bool game_audio_init(void) {
      * streams from the cartridge or opens a file. */
     unsigned count=0;
     heap_stats_t before;sys_get_heap_stats(&before);
-    bool ram=msx_ramfs_init();
+    bool ram=msx_ramfs_init();msx_audio_idle();
     for (unsigned i=0;i<MSX_SFX_COUNT;i++) {
         char name[64],path[72];snprintf(name,sizeof(name),"audio/%s.wav64",msx_sfx_defs[i].name);
         if (streamed(i)) snprintf(path,sizeof(path),"rom:/%s",name);
@@ -127,6 +137,7 @@ bool game_audio_init(void) {
             snprintf(path,sizeof(path),"ram:/%s",name);
         }
         wav64_open(&sounds[i],path);wav64_set_loop(&sounds[i],false);loaded[i]=true;count++;
+        msx_audio_idle();   /* 110 files (~0.1 s at the entry's handoff): the AI fed between them */
     }
     msx_ramfs_preload_end();   /* every resident effect is loaded: the queue's memory goes back before the scene cache is sized */
     heap_stats_t after;sys_get_heap_stats(&after);
@@ -251,6 +262,7 @@ static void request(uint16_t word) {
     bool voice=voice_word(word);
     int before=-1,wanted=msx_sfx_lookup(word);
     if (wanted>=0) before=policy.current[msx_sfx_defs[wanted].channel];
+    else note_unmapped(word);
     int channel=msx_sfx_request(&policy,word);
     /* 5204: the effects of the request's stop list (also when it is dropped). */
     for (unsigned c=0;c<MSX_SFX_CHANNELS;c++) if (policy.stop_mask&(1u<<c)) mixer_ch_stop(mixer_of(c));
@@ -303,8 +315,10 @@ void game_audio_update(msx_game_t *g) {
     if (++frames%300==0) {
         msx_audio_stats_t st=msx_audio_stats();
         heap_stats_t h;sys_get_heap_stats(&h);
-        debugf("MSX AUDIO sfx started=%u replaced=%u dropped=%u unmapped=%u world_dropped=%u music=%u ai_buffers=%lu underruns=%lu heap_free=%d resident=%u\n",
+        char ids[UNMAPPED_IDS*11+1];unsigned n=0;ids[0]=0;
+        for (unsigned i=0;i<unmapped_kinds;i++) n+=(unsigned)snprintf(ids+n,sizeof(ids)-n,"%s%04X:%u",i?",":" unmapped_ids=",(unsigned)unmapped_ids[i].word,(unsigned)unmapped_ids[i].count);
+        debugf("MSX AUDIO sfx started=%u replaced=%u dropped=%u unmapped=%u world_dropped=%u music=%u ai_buffers=%lu underruns=%lu heap_free=%d resident=%u%s\n",
             policy.started,policy.replaced,policy.dropped,policy.unmapped,g->world.sound_dropped,
-            msx_audio_playing(MSX_AUDIO_MUSIC),(unsigned long)st.buffers,(unsigned long)st.underruns,h.total-h.used,(unsigned)scene_assets_all_resident());
+            msx_audio_playing(MSX_AUDIO_MUSIC),(unsigned long)st.buffers,(unsigned long)st.underruns,h.total-h.used,(unsigned)scene_assets_all_resident(),ids);
     }
 }

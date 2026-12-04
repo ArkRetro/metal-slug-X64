@@ -137,13 +137,20 @@ void msx_audio_mix(int16_t *stereo,unsigned frames) {
         mixer_poll(stereo,count);stereo+=count*2;frames-=count;
     }
 }
+static uint32_t service_at;static void *service_from;
 unsigned msx_audio_service(void) {
-    assert(initialized);unsigned count=0;
+    assert(initialized);unsigned count=0;void *from=__builtin_return_address(0);
     // AI_STATUS bit 30: DMA busy. Idle after the first buffer = a gap.
-    if (submitted && !(*(volatile uint32_t *)0xA450000C & (1u<<30))) stats.underruns++;
+    if (submitted && !(*(volatile uint32_t *)0xA450000C & (1u<<30))) {
+        stats.underruns++;
+        /* Where the AI went unfed: the time since the previous service and
+         * the return addresses of both calls (tools: addr2line on the ELF). */
+        debugf("MSX AUDIO underrun gap_us=%lu after %p before %p\n",(unsigned long)TICKS_TO_US(TICKS_READ()-service_at),service_from,from);
+    }
     while (count<2 && audio_can_write()) {
         int16_t *buffer=audio_write_begin();msx_audio_mix(buffer,audio_get_buffer_length());audio_write_end();count++;submitted=true;
     }
+    service_at=TICKS_READ();service_from=from;
     return count;
 }
 msx_audio_stats_t msx_audio_stats(void) {return stats;}

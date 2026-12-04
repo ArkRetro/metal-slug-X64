@@ -82,11 +82,17 @@ __attribute__((section("keep.text.main_logo_idle"))) static bool logo_idle(void)
     msx_audio_prefetch(msx_cinematic_idle_deadline());
     return logo_prepares && msx_cinematic_prepare_idle();
 }
+static uint32_t sp_t[4];
 static void spare_time(void) {
+    uint32_t a=TICKS_READ();
     msx_audio_prefetch(msx_cinematic_idle_deadline());   // the audio's next block first (MSXL)
+    uint32_t b=TICKS_READ();
     while (msx_cinematic_prepare_idle()) {}   // this movie's frames ahead, then the next one's
+    uint32_t c=TICKS_READ();
     {uint32_t deadline=msx_cinematic_idle_deadline();if (deadline) scene_assets_plan_step(deadline);}
+    uint32_t d=TICKS_READ();
     while (game_preload_idle()) {}
+    sp_t[0]=b-a;sp_t[1]=c-b;sp_t[2]=d-c;sp_t[3]=TICKS_READ()-d;
 }
 /* SOLDIER SELECT: Z held while Marco is confirmed turns on the optional
  * life bar (not arcade; docs/PORT_STATUS.md, B42). */
@@ -180,6 +186,7 @@ static bool play_cinematic(const char *label,const char *movie,const char *sound
     uint32_t s2=TICKS_READ();
     if (entry && (msx_cinematic_stats().frames!=MSX_ENTRY_FRAMES || msx_cinematic_pixels_crc()!=msx_entry_crc[0])) {msx_cinematic_close();return false;}
     if (hold==-2) hold=(int)msx_cinematic_stats().frames-1;   // its last frame (capture 3619)
+    msx_audio_idle();   // the entry's frame check (20 ms) after its open: the AI fed between them
     uint32_t s3=TICKS_READ();
     bool audio=msx_audio_open(MSX_AUDIO_INTRO,sound);
     bool looped=audio && loop && msx_audio_open_loop(MSX_AUDIO_INTRO,loop);
@@ -188,7 +195,7 @@ static bool play_cinematic(const char *label,const char *movie,const char *sound
     debugf("MSX CINE %s setup open_us=%lu prepare_us=%lu check_us=%lu audio_us=%lu\n",label,(unsigned long)TICKS_TO_US(s1-s0),(unsigned long)TICKS_TO_US(s2-s1),(unsigned long)TICKS_TO_US(s3-s2),(unsigned long)TICKS_TO_US(TICKS_READ()-s3));
     unsigned rendered=0,unique=0,skipped=0,last_presented=~0u;bool previous=true,previous_a=true,start_skip=false,held=false;uint32_t draw_ticks=0,idle_ticks=0;
     bool choosing=!strcmp(label,"select"),previous_left=true,previous_right=true;
-    uint32_t started=TICKS_READ();msx_audio_stats_t audio0=msx_audio_stats();
+    uint32_t started=TICKS_READ(),prev_decoded=0;msx_audio_stats_t audio0=msx_audio_stats();
     msx_frames_stage(label);
     debugf("MSX CINE %s start frames=%lu audio=%u hold=%d\n",label,(unsigned long)msx_cinematic_stats().frames,audio,hold);
     if (entry) debugf("MSX INTRO start source=3830 frames=%u audio=%u\n",MSX_ENTRY_FRAMES,audio);
@@ -242,13 +249,17 @@ static bool play_cinematic(const char *label,const char *movie,const char *sound
         // The frame shown is the one due when this framebuffer frees (as the title does).
         target=(unsigned)(((uint64_t)(uint32_t)(TICKS_READ()-started)*59185606u)/((uint64_t)TICKS_PER_SECOND*1000000u));
         if (hold>=0 && target>(unsigned)hold) target=(unsigned)hold;
+        uint32_t u0=msx_audio_stats().underruns;
         uint32_t a0=TICKS_READ();msx_audio_service();uint32_t audio_ticks=TICKS_READ()-a0;
+        if (msx_audio_stats().underruns!=u0) debugf("MSX CINE %s underrun at %u: wait_us=%lu prev decode_us=%lu draw_us=%lu idle_us=%lu (prefetch %lu prepare %lu plan %lu preload %lu)\n",label,last_presented,
+            (unsigned long)TICKS_TO_US(waited),(unsigned long)TICKS_TO_US(prev_decoded),(unsigned long)TICKS_TO_US(draw_ticks),(unsigned long)TICKS_TO_US(idle_ticks),
+            (unsigned long)TICKS_TO_US(sp_t[0]),(unsigned long)TICKS_TO_US(sp_t[1]),(unsigned long)TICKS_TO_US(sp_t[2]),(unsigned long)TICKS_TO_US(sp_t[3]));
         msx_cinematic_stats_t state=msx_cinematic_stats();unsigned work=0;
         while (state.index<target && state.index+1<state.frames && work<8) {
             if (!msx_cinematic_next()) {start_skip=true;break;}
             state=msx_cinematic_stats();work++;
         }
-        uint32_t decoded=TICKS_READ()-a0-audio_ticks;
+        uint32_t decoded=TICKS_READ()-a0-audio_ticks;prev_decoded=decoded;
         if (last_presented!=state.index) {
             if (last_presented!=~0u && state.index>last_presented+1) {
                 skipped+=state.index-last_presented-1;
@@ -311,7 +322,9 @@ static bool entry_cinematic(void) {
     scene_early=1;
     /* The choice: the character's pack replaces Marco's catalog before its
      * movie (the parts preloaded so far are Marco's). */
+    msx_audio_idle();
     if (msx_character_of_place(soldier_place)!=msx_character_request && !actor_select_character(msx_character_of_place(soldier_place))) soldier_place=0;
+    msx_audio_idle();   // the character's pack (Eri: 0.1 s) between the select and the choice's open: the AI fed on both sides
     if (confirm) play_cinematic("confirm",soldier_confirm(false),soldier_confirm(true),NULL,-1,false,"rom:/entry.msxc");
     if (scene_early==2) scene_assets_grow_early(msx_cinematic_heap_reserve());   // the choice's movie is gone: more slots to warm
     return play_cinematic("entry","rom:/entry.msxc","rom:/entry.wav64",NULL,-1,true,NULL);

@@ -115,6 +115,12 @@ void scene_render_set_map_patches(const uint32_t (*list)[2],const uint16_t *cols
     seen_key=key;
     map_patch_mask=mask;
 }
+/* The audio service between the steps of a stage change (actor.c): the
+ * patch and cell indexes of a large stage take 40..50 ms each, more than
+ * the AI's two 40 ms buffers can cover between two services. */
+static void (*load_idle)(void);
+void scene_renderer_set_load_idle(void (*fn)(void)) {load_idle=fn;}
+static void stage_idle(void) {if (load_idle) load_idle();}
 static void map_patch_index(const scene_stage_t *st) {
     map_patch_total=0;map_patch_mask=0;
     if (!st) return;
@@ -131,6 +137,7 @@ static void map_patch_index(const scene_stage_t *st) {
             if (cell->y+16>m->y1) m->y1=(int16_t)(cell->y+16);
         }
         map_patch_total=i+1;
+        stage_idle();   /* each patch walks every patch cell (Mission 4: 39 ms in all) */
     }
 }
 static inline bool map_patch_column(const scene_map_cell_t *cell) {
@@ -1137,9 +1144,11 @@ void scene_renderer_stage_changed(void) {
     for (unsigned p=0;p<2;p++) for (unsigned t=0;t<8;t++) if (bg_blocks[p][t]) {rspq_block_free(bg_blocks[p][t]);bg_blocks[p][t]=NULL;}
     bg_key.valid=false;collapsed=flash=patched=false;
     const scene_stage_t *st=scene_stage();
-    tower_index(st);map_patch_index(st);strips_attach(st);prerender_attach(st);
+    tower_index(st);stage_idle();map_patch_index(st);stage_idle();strips_attach(st);prerender_attach(st);
     if (st) {
+        scene_cull_idle=load_idle;
         bool indexed=scene_cell_index_build_into(&cell_index,st->cells,st->cell_count,st->index_order,st->index_runs);
+        scene_cull_idle=NULL;
         assertf(indexed,"Stage cell index");(void)indexed;
     } else cell_index=mission1_index;
     scene_render_forget_texture();

@@ -26,6 +26,10 @@ typedef struct { float scale,offset,size,left,right;bool left_inclusive; } scene
 bool scene_cell_index_build(scene_cell_index_t *index,const scene_map_cell_t *cells,unsigned count);
 /* Same index in caller memory (count entries of each): a mission stage's
  * index lives with its tables (scene_stage_load). */
+/* Called (when set) before each layer's pass of the index build: a stage's
+ * build walks its cells once per layer (Mission 4: 21349 cells, 47 ms in
+ * all), so the caller can serve the audio between passes (actor.c). */
+extern void (*scene_cull_idle)(void);
 bool scene_cell_index_build_into(scene_cell_index_t *index,const scene_map_cell_t *cells,unsigned count,uint16_t *order,scene_cell_run_t *runs);
 static inline float scene_cell_value(const scene_cell_window_t *w,int16_t x) {return x*w->scale+w->offset;}
 static inline bool scene_cell_left_ok(const scene_cell_window_t *w,int16_t x) {

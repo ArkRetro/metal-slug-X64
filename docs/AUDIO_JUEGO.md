@@ -909,3 +909,16 @@ la apertura del audio, 47 ms sin servir el AI antes de `game_audio_init`
 Ahora se calcula una vez y se sirve el AI después. Con esa ROM: `c0_m6s1`
 `underruns=0` y `unmapped=0`; `c1_m2s2` `underruns=1` (solo la carga del
 paquete de Eri, 173 ms) y `unmapped=0`.
+
+**Paquete del personaje y apertura de `confirm-cN` (4-XII, tanda 2).** La
+lectura de `rom:/chars/cN.bin` va en trozos de 32 KB y `msx_character_unpack`
+llama a `msx_character_idle` tras cada bloque LZ4 de 64 KB (solo en
+`actor_select_character`, con `msx_audio_idle`). El paquete desempaquetado es
+idéntico (FNV-1a de los bytes, ROM antes/después: Eri `06edaa05` 497 017 B,
+Tarma `ce613d17` 481 625 B). Además, `ensure` (cinematic.c), solo mientras
+`msx_cinematic_open` espera, corta cada paso con un plazo de 20 ms (las mismas
+piezas que la preparación ociosa; si no cabe ninguna, paso sin límite): la
+apertura de `confirm-cN` al mover el cursor de SOLDIER SELECT daba pasos de
+64–85 ms y `underruns` en SELECT (la causa de QA3b). CRC de las películas de
+elección y entrada iguales. ares (75 s): `c1_m2s2`, `c2_m5s3`, `c1_m5s2`
+`underruns=0`. Pendiente: `unmapped_ids=1085:1` visto una vez en `c1_m2s2`.

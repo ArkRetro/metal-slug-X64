@@ -560,7 +560,9 @@ bool actor_select_character(unsigned character) {
     msx_character_use(NULL);msx_character_close(&character_pack);
     marco_renderer_set_character(0);marco_renderer_close();   // any earlier pack and the parts loaded so far go first
     heap_stats_t h0;sys_get_heap_stats(&h0);
+    msx_character_idle=msx_audio_idle;   // the pack's read and unpack (~170 ms) feed the AI in pieces
     bool ok=character<MSX_CHARACTERS && marco_renderer_set_character(character);
+    msx_character_idle=NULL;
     if (ok && character) {
         uint32_t size=0;const uint8_t *blob=marco_renderer_character_pack(&size);
         ok=msx_character_open(&character_pack,blob,size);

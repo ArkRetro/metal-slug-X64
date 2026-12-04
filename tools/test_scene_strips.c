@@ -10,7 +10,7 @@
 #include <string.h>
 #include "../src/scene_strips.h"
 #include "scene_meta.h"
-int8_t scene_cell_patterns[SCENE_CELL_PATTERNS][8];
+int16_t scene_cell_patterns[SCENE_CELL_PATTERNS][8];
 static const scene_image_t *images;static unsigned image_count;
 static const scene_image_t *image(unsigned id) { if (id>=image_count) {fprintf(stderr,"image %u out of range\n",id);exit(1);} return &images[id]; }
 static int hide_x0=1,hide_x1=0,hide_y0,hide_y1;   /* cells inside are hidden; columns inside [x0,x1) may hide */
@@ -84,7 +84,7 @@ int main(void) {
     scene_strip_pool_t pool={items,groups,4096,1024,0,0};scene_strip_env_t env={image,may_hide};
     /* Mission 1 map: every camera, both strip rebuild policies. */
     images=scene_map_images;image_count=sizeof(scene_map_images)/sizeof(*scene_map_images);
-    memcpy(scene_cell_patterns,(int8_t[SCENE_CELL_PATTERNS][8])SCENE_CELL_PATTERNS_INIT,sizeof(scene_cell_patterns));
+    memcpy(scene_cell_patterns,(int16_t[SCENE_CELL_PATTERNS][8])SCENE_CELL_PATTERNS_INIT,sizeof(scene_cell_patterns));
     scene_cell_index_t ix;
     if (!scene_cell_index_build(&ix,scene_map_cells_data,SCENE_MAP_CELL_COUNT)) {fprintf(stderr,"index build failed\n");return 1;}
     for (unsigned layer=0;layer<5;layer++) {
@@ -108,7 +108,7 @@ int main(void) {
         unsigned pages=4+rand()%12,n_images=pages*16;scene_image_t *im=calloc(n_images,sizeof(*im));
         for (unsigned i=0;i<n_images;i++) im[i]=(scene_image_t){.page=(uint16_t)(i/16),.palette=(uint16_t)(i/16%3),.x=0,.y=(int16_t)(16*(i%16)),.width=16,.height=256,.format=2};
         images=im;image_count=n_images;
-        for (unsigned p=0;p<SCENE_CELL_PATTERNS;p++) for (unsigned k=0;k<8;k++) scene_cell_patterns[p][k]=(int8_t)(p?(rand()%3)-1:0);
+        for (unsigned p=0;p<SCENE_CELL_PATTERNS;p++) for (unsigned k=0;k<8;k++) scene_cell_patterns[p][k]=(int16_t)(p?(rand()%3)-1:0);
         unsigned columns=20+rand()%60,rows=4+rand()%40,n=0,cap=5*columns*rows;scene_map_cell_t *cells=malloc(cap*sizeof(*cells));
         for (unsigned layer=0;layer<5;layer++) for (unsigned c=0;c<columns;c++) {
             if (rand()%4==0) continue;   /* gaps */

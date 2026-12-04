@@ -63,10 +63,39 @@ def cart_packs(host,new,missions):
     for f in (ROOT/'romfs').glob('*.pack'):os.symlink(f.resolve(),cart/f.name)
     run(host/'pack-loader',cart,host/'pack-cart.txt')
     print('PASS: romfs/ packs load (every chunk decodes to its CRC; each version 6 stage serves only the chosen character\'s pilots)')
+    cell_phases(host/'pack-cart.txt')
     if missions is not None:
         stale=[f.name for f in sorted(new.glob('mission*.pack')) if not (ROOT/'romfs'/f.name).exists() or not filecmp.cmp(f,ROOT/'romfs'/f.name,shallow=False)]
         if stale:print('WARNING: '+', '.join(stale)+' in romfs/ are not what the sources give now: python3 tools/build_packs.py')
         else:print('PASS: romfs/ mission packs are the ones the sources give')
     for d in (host/'pack-old',new,cart):shutil.rmtree(d,ignore_errors=True)
     for f in ('pack-old.txt','pack-new.txt','pack-cart.txt','riders.txt'):(host/f).unlink(missing_ok=True)
+def cell_phases(dump):
+    # QA5 (ROM 56): every map cell's 8 images as the loader serves them
+    # (scene_cell_phase) are the 8 ids of its record in the mission pack
+    # (rebased to the stage's images), animated cells included: no pattern
+    # stop. The pack lines are read in the loader's order (mission, stage).
+    import struct
+    loaded={};cur=None
+    for line in dump.read_text().split('\n'):
+        if line.startswith('mission ') and ' stage ' in line:
+            w=line.split();cur=(int(w[1]),int(w[3]))
+            if cur in loaded:cur=None   # the stage again (another character's pilots)
+            else:loaded[cur]=[]
+        elif line.startswith(('cell ','patch_cell ')) and cur:   # the stage's cells, then its patch cells
+            loaded[cur].append(tuple(int(v) for v in line.rsplit('images=',1)[1].split(',')))
+    total=animated=0
+    for m in range(2,7):
+        f=ROOT/'romfs'/f'mission{m}.pack'
+        if not f.exists():continue
+        d=f.read_bytes();stages=struct.unpack('>H',d[8:10])[0];at=48+128*stages
+        for k in range(stages):
+            st=d[48+128*k:48+128*k+128];first,count=struct.unpack('>II',st[12:20]);image_first=struct.unpack('>I',st[36:40])[0]
+            got=loaded.get((m,k+1))
+            if got is None or len(got)!=count:sys.exit(f'FAIL: mission {m} stage {k+1}: {0 if got is None else len(got)} cells dumped, {count} in the pack')
+            for i in range(count):
+                o=at+22*(first+i);ph=tuple((v-image_first)&0xffff for v in struct.unpack('>8H',d[o+6:o+22]))
+                if got[i]!=ph:sys.exit(f'FAIL: mission {m} stage {k+1} cell {i}: loader images {got[i]}, pack {ph}')
+                total+=1;animated+=len(set(ph))>1
+    print(f'PASS: {total} map cells of the mission packs ({animated} animated) give the 8 images of their pack record in every phase')
 if __name__=='__main__':main()

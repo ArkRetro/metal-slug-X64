@@ -22,10 +22,12 @@ _Static_assert(sizeof(scene_image_t)==12,"scene_image_t is 12 bytes");
 /* A map cell: layer, position and its image per video phase (& 7), as the
  * first phase's image plus, for an animated cell, a shared pattern of image
  * deltas (scene_cell_patterns; SCENE_CELL_STATIC: the same image in every
- * phase). 8 bytes instead of 8 ids (RAM budget, docs/RENDIMIENTO.md). */
-enum { SCENE_CELL_STATIC=255, SCENE_CELL_PATTERNS=16 };
+ * phase). 8 bytes instead of 8 ids (RAM budget, docs/RENDIMIENTO.md). The
+ * deltas are 16-bit (modulo 0x10000, so any 8 ids of the stage are exact):
+ * Mission 4 stage 1 has 100 patterns with deltas up to 464 (QA5, ROM 56). */
+enum { SCENE_CELL_STATIC=255, SCENE_CELL_PATTERNS=128 };
 typedef struct { uint8_t layer,anim; int16_t x,y; uint16_t phase; } scene_map_cell_t;
-extern int8_t scene_cell_patterns[SCENE_CELL_PATTERNS][8];
+extern int16_t scene_cell_patterns[SCENE_CELL_PATTERNS][8];
 static inline uint16_t scene_cell_phase(const scene_map_cell_t *cell,unsigned phase) {
     return cell->anim==SCENE_CELL_STATIC?cell->phase:(uint16_t)(cell->phase+scene_cell_patterns[cell->anim][phase&7u]);
 }

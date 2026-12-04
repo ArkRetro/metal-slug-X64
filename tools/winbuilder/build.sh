@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds the Windows generator of metalslugx64_rev1.4.z64 (developer machine).
+# Builds the Windows generator of metalslugx64_rev1.5.z64 (developer machine).
 #   tools/winbuilder/build.sh ROM.z64 mslugx.zip neogeo.zip OUT.exe
 # payload.bin (encrypted cartridge, ROM-derived) and the .exe stay out of git.
 set -e

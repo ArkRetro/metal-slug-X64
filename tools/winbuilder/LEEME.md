@@ -1,8 +1,8 @@
-# Generador de metalslugx64_rev1.4.z64 para Windows
+# Generador de metalslugx64_rev1.5.z64 para Windows
 
 Un único `.exe` sin dependencias (Go, solo biblioteca estándar). El usuario pone
-sus ficheros de MAME 0.264 y obtiene la ROM 58 bit a bit
-(sha256 `daffddab31f9e812ea4c4874668676e26242240d41576f3775a09b074b1846aa`).
+sus ficheros de MAME 0.264 y obtiene la ROM 59 bit a bit
+(sha256 `c55f0aea4c35dc3919f0968950e00a33e07cb5ee5c33ca9b8840d0d3231b48ef`).
 
 Por qué es un paquete cifrado y no una regeneración: parte de los datos de la
 ROM (audio grabado del driver de sonido, paletas y listas de capturas de MAME)

@@ -1,11 +1,11 @@
-// Metal Slug X64 builder: rebuilds metalslugx64_rev1.4.z64 from the user's
+// Metal Slug X64 builder: rebuilds metalslugx64_rev1.5.z64 from the user's
 // own MAME 0.264 sets (mslugx.zip and neogeo.zip).
 //
 // The cartridge data is shipped only as an encrypted payload (payload.bin,
 // embedded at build time, never in git). The key is the SHA-256 of the
 // contents of the original ROM files below, so the payload opens only with
 // the exact MAME dumps; the published SHA-1 hashes identify the files but do
-// not give the key. The result is checked against the SHA-256 of ROM 58.
+// not give the key. The result is checked against the SHA-256 of ROM 59.
 //
 // Standard library only: GOOS=windows GOARCH=amd64 go build gives one .exe
 // with no runtime dependencies.
@@ -32,8 +32,8 @@ import (
 	"strings"
 )
 
-const outName = "metalslugx64_rev1.4.z64"
-const keyLabel = "metalslugx64 rev1.4 payload key v1"
+const outName = "metalslugx64_rev1.5.z64"
+const keyLabel = "metalslugx64 rev1.5 payload key v1"
 const magic = "MSX64PK1"
 const chunkSize = 4 << 20
 

@@ -1769,9 +1769,8 @@ el resto de `make check` iguales, salvo los 2 pasos bloqueados por datos).
   juego es 269–277 KB (`heap_low`), por debajo de `BG_RECORD_MIN_FREE`
   (256 KB de margen + 32 KB de un bloque): con la cámara quieta, el fondo se
   dibuja entero cada fotograma en vez de repetir los bloques grabados. Es el
-  21 % de los fotogramas lentos de M4 y el 9 % de los de M6s1. Hace falta
-  RAM (~20 KB más libres en juego) o medir el tamaño real de los bloques
-  (`bgmax`, solo con `MSX_DIAG`) para fijar el umbral con ese dato.
+  21 % de los fotogramas lentos de M4 y el 9 % de los de M6s1. Medido
+  después (sección siguiente): no es el umbral, es el presupuesto.
 - **CRC de cada bloque descodificado**: ≈ 90 % de `decode_active` (4–5 % de
   los fotogramas lentos; el bucle por tabla son 10 instrucciones por byte).
   Por palabras (*slicing-by-4*) serían ≈ 8, con 3 KB más de tablas que
@@ -1781,3 +1780,47 @@ el resto de `make check` iguales, salvo los 2 pasos bloqueados por datos).
   carril M.
 - **Mundo** (`sim`, 33–38 %): repartido (`neo_world_tick`, `ga_*`,
   `neo_kernel_sweep`, `scene_stage_rom` con colisiones en su memo de 128).
+
+### Montón en juego de M4–M6 y bloques del fondo (B92 bis, 4-XII, `work-r`)
+
+Sonda temporal (no integrada; diff en el *scratchpad* del carril R): tamaño
+real de cada grabación (`sys_get_heap_stats` antes y después, sin
+`MSX_DIAG`), bytes de bloques vivos y retirados, y `--wrap=malloc/memalign/
+calloc/realloc/free` en el ejecutable con la lista de reservas de 256 B o
+más que siguen vivas, agrupadas por quien llama. ares, `qa_play` 75 s,
+ROM de `ccr` 2e6a40f1:
+
+| Fase | libre al cargar | bloques grabados (media / mayor) | reservas vivas en juego (≥ 256 B) | mínimo libre | negativas |
+| --- | ---: | ---: | --- | ---: | ---: |
+| M4 | 484 KB | 87 (11,1 / 15,7 KB) | solo `malloc_uncached_aligned` (bloques rspq): 175 KB | 276 KB | 1728 |
+| M5s1 | 487 KB | 860 (9,7 / 15,7 KB) | ídem: 185 KB como mucho | 277 KB | 8 |
+| M6s1 | 487 KB | 189 (9,7 / **31,7** KB) | ídem: 175 KB | 272 KB | 1203 |
+
+1. De lo reservado después de los primeros 300 fotogramas **solo siguen
+   vivos los bloques del fondo** (búferes RSP y RDP de rspq): ninguna reserva
+   del port, de cachés, de overlays ni de audio. El juego carga con
+   ~485 KB libres; un juego de 16 bloques (2 pasadas × 8 fases) son
+   ~175–185 KB vivos, y con el umbral de 288 se quedan fases sin grabar (en M4,
+   1728 negativas en 75 s). La ROM de la sonda tiene 215 ranuras (las
+   tablas de la sonda) y en M5s1/M6s1 un montón total 15 KB menor; M4 se
+   midió también sin el `--wrap` (216 ranuras): 484 KB al cargar, 274 de
+   mínimo, mismos bloques.
+2. El umbral es correcto según su propia regla: el mayor bloque medido es
+   31,7 KB (M6s1), justo bajo el «+32» de `BG_RECORD_MIN_FREE`. Bajarlo metería
+   los bloques en el margen de 256 KB, y no hay dato que diga que ese margen
+   sobra (las ramas posteriores y los jefes no están en estas tandas).
+3. Lo que falta es el presupuesto: el juego debería cargar con
+   `SCENE_RESERVE_RUNTIME` + margen = **576 KB** libres (línea `MSX CACHE …
+   budget 576`) y carga con 484–487. `game_preloaded_bytes()` (Marco
+   precargado + `fixed.bin`) ya pasa de los 672 KB de `SCENE_RESERVE_GAME_KB`
+   (el caché queda con 579 libres = 576 + resto de ranura, así que el crédito
+   está recortado a 672) y lo que `actor_init` reserva después del caché
+   (renderer 26 + tira del HUD 67 = **93 KB**) sale del margen de juego. Con
+   esos 93 KB, el montón sin bloques (~450 KB en M4: 276 + 175) pasaría a ~545 y
+   un juego de 16 bloques (16 × 11,1 ≈ 178 KB, más uno en curso) cabría
+   sobre los 288.
+4. Corregir la cuenta (`SCENE_RESERVE_GAME_KB` ≥ precargado + 93) cuesta
+   6 ranuras (216 → ~210) y el carril tiene el suelo de 216: no se ha hecho.
+   Las vías son liberar ~93 KB del port antes del caché (sin tocar audio ni
+   carga de fase) o aceptar las 210 ranuras; queda para decidir.
+

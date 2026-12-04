@@ -9,6 +9,7 @@
  * every visible row (a handful of rows during play). */
 #include <libdragon.h>
 #include <string.h>
+#include <stddef.h>
 #include "fixed.h"
 #include "hud_renderer.h"
 #include "msx_ramfs.h"
@@ -17,9 +18,12 @@ enum { FIRST_ROW=2, ROWS=28, FIRST_COLUMN=1, COLUMNS=38 };
 static const uint8_t *fixed_rom;
 static uint16_t palette[256];
 static surface_t strip;                    /* 304 x 224 CI8 */
-static uint16_t shown[NEO_FIX_WORDS];
+static uint16_t shown[NEO_FIX_WORDS] __attribute__((aligned(4)));
 static uint8_t opaque[(NEO_FIX_WORDS+7)/8];   /* bit per cell: it has a non-zero pen (1.1 KB less than a byte each) */
 static bool ready,valid;
+/* Each row's span of non-blank cells (first column, or COLUMNS when none;
+ * last column): recomputed from `opaque` only after a cell was rasterised. */
+static uint8_t span_first[ROWS],span_last[ROWS];static bool spans_valid;
 static uint32_t shown_serial;
 
 /* A fix palette slot replaced by 16 RGBA5551 colours (the title's list 0A7F02 loads the slots 6 and 7, 009D8C), or
@@ -60,7 +64,7 @@ bool hud_renderer_init(void) {
     for (unsigned i=0;i<256;i++) palette[i]=(uint16_t)(((uint8_t *)&palette[i])[0]<<8|((uint8_t *)&palette[i])[1]);
     data_cache_hit_writeback(palette,sizeof(palette));   // the RDP loads it as the TLUT
     strip=surface_alloc(FMT_CI8,COLUMNS*8,ROWS*8);
-    ready=strip.buffer!=NULL;valid=false;
+    ready=strip.buffer!=NULL;valid=false;spans_valid=false;
     debugf("MSX HUD: fix layer from S-ROM tiles (%s)\n",ready?"on":"no memory");
     return ready;
 }
@@ -74,19 +78,37 @@ static void raster(unsigned column,unsigned row,uint16_t word) {
     }
     {unsigned i=column*32+row;if (any) opaque[i>>3]|=(uint8_t)(1u<<(i&7u)); else opaque[i>>3]&=(uint8_t)~(1u<<(i&7u));}
 }
+typedef uint32_t __attribute__((may_alias)) hud_pair_t;
+_Static_assert(FIRST_ROW%2==0 && ROWS%2==0 && _Alignof(neo_hud_t)>=4 && offsetof(neo_hud_t,fix)%4==0,"HUD word pairs");
 void hud_renderer_draw(const neo_hud_t *hud) {
     if (!ready) return;
     if (!valid || hud->serial!=shown_serial) {
-        for (unsigned c=FIRST_COLUMN;c<FIRST_COLUMN+COLUMNS;c++) for (unsigned r=FIRST_ROW;r<FIRST_ROW+ROWS;r++) {
-            uint16_t w=hud->fix[c*32+r];
-            if (!valid || w!=shown[c*32+r]) {shown[c*32+r]=w;raster(c,r,w);}
+        for (unsigned c=FIRST_COLUMN;c<FIRST_COLUMN+COLUMNS;c++) {
+            /* The column's 28 words as 14 pairs (FIRST_ROW and ROWS even,
+             * fix and shown 4-aligned): an unchanged column is skipped. */
+            if (valid) {
+                const hud_pair_t *a=(const hud_pair_t *)&hud->fix[c*32+FIRST_ROW],*b=(const hud_pair_t *)&shown[c*32+FIRST_ROW];
+                unsigned k=0;while (k<ROWS/2 && a[k]==b[k]) k++;
+                if (k==ROWS/2) continue;
+            }
+            for (unsigned r=FIRST_ROW;r<FIRST_ROW+ROWS;r++) {
+                uint16_t w=hud->fix[c*32+r];
+                if (!valid || w!=shown[c*32+r]) {shown[c*32+r]=w;raster(c,r,w);spans_valid=false;}
+            }
         }
         valid=true;shown_serial=hud->serial;
     }
+    if (!spans_valid) {
+        for (unsigned r=FIRST_ROW;r<FIRST_ROW+ROWS;r++) {
+            unsigned first=COLUMNS,last=0;
+            for (unsigned c=FIRST_COLUMN;c<FIRST_COLUMN+COLUMNS;c++) if ((opaque[(c*32+r)>>3]>>((c*32+r)&7u))&1u) {if (first==COLUMNS) first=c;last=c;}
+            span_first[r-FIRST_ROW]=(uint8_t)first;span_last[r-FIRST_ROW]=(uint8_t)last;
+        }
+        spans_valid=true;
+    }
     bool mode=false;
     for (unsigned r=FIRST_ROW;r<FIRST_ROW+ROWS;r++) {
-        unsigned first=COLUMNS,last=0;
-        for (unsigned c=FIRST_COLUMN;c<FIRST_COLUMN+COLUMNS;c++) if ((opaque[(c*32+r)>>3]>>((c*32+r)&7u))&1u) {if (first==COLUMNS) first=c;last=c;}
+        unsigned first=span_first[r-FIRST_ROW],last=span_last[r-FIRST_ROW];
         if (first==COLUMNS) continue;
         if (!mode) {rdpq_mode_push();rdpq_set_mode_copy(true);rdpq_mode_tlut(TLUT_RGBA16);rdpq_tex_upload_tlut(palette,0,256);mode=true;}
         unsigned x0=(first-FIRST_COLUMN)*8,w=(last-first+1)*8,y0=(r-FIRST_ROW)*8;

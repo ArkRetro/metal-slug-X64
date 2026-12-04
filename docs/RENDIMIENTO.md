@@ -1669,3 +1669,113 @@ depende de la cámara al cortar.
 El cartucho de mando por guion (`mslugx-testpad.z64`) no sirve para comparar
 de forma determinista ahora: con el guion añadido pasa de 67 043 328 bytes
 (67 140 520) y ares no arranca (`no test menu`). Pendiente.
+
+## Coste por fotograma en M4, M5s1 y M6s1: búsquedas del renderer y de la caché (QA1 de la ROM 56, 4-XII, `work-r`)
+
+Informe QA1 de la ROM 56: `multi` 131–204 por 300 fotogramas en M4, 157 en
+M5s1, 167 en M6s1. La `cpu` media de 18–22 ms del informe es la de la primera
+ventana (la carga de la misión desde el menú de pruebas); en juego la media
+es 10–12 ms, pero los fotogramas lentos encadenan: uno de más de un vblank
+hace que el siguiente corra dos pasos (`sim` doble) y vuelve a pasarse.
+
+**Perfil** (misma sonda de `EPC` que la sección anterior, temporal y no
+integrada; ahora cada muestra lleva la fase de `MSX PERF` en curso y, en el
+fondo, si la pasada se grababa, se dibujaba directa porque la cámara se
+movía, o se dibujaba directa porque `bg_heap_ok` negaba la grabación).
+Muestras de los fotogramas de ≥ 14 ms, `qa_play` (mando ciego, 75 s):
+
+| fase | M6s1 | M4 |
+| --- | ---: | ---: |
+| `sim` (mundo) | 38 % | 33 % |
+| fondo directo, grabación negada por el montón | 9 % | 21 % |
+| fondo directo, cámara en movimiento | 12 % | 8 % |
+| actores + pasada delantera | 14 % | 12 % |
+| `prep` | 14 % | 12 % |
+| HUD | 4 % | 4 % |
+
+Repartido entre muchas funciones; lo que no es trabajo del juego sino
+búsquedas repetidas, y se ha quitado sin cambiar ningún resultado:
+
+1. **`start_next` / `scene_service`** (4–6 %): recorrían los ~1500 estados de
+   bloque buscando la petición de rango más alto en cada llamada (varias por
+   fotograma), y `scene_service` otra vez para saber si había alguna. Ahora
+   `rank_count[r]` cuenta las peticiones de cada rango (`request_set` es el
+   único que las escribe): sin peticiones no se recorre nada; con ellas, el
+   recorrido se para en el primer bloque del rango más alto, el mismo que
+   elegía el recorrido completo (índice más bajo del rango máximo).
+2. **`sys_get_heap_stats` en `bg_heap_ok`** (2–4 %; `mallinfo` recorre todos
+   los trozos libres): con el montón por debajo de `BG_RECORD_MIN_FREE` se
+   repetía en cada pasada de cada fotograma. El montón solo cambia dentro de
+   `malloc`/`free`/`realloc`/`memalign`, que newlib envuelve en
+   `__malloc_lock`/`__malloc_unlock`; el programa define ese par igual que la
+   libc (`mlock.c`: el cerrojo recursivo que libdragon redirige) y cuenta los
+   desbloqueos. Mientras la cuenta no se mueve, la respuesta es la misma (la
+   cuenta se toma después de la consulta, que también coge el cerrojo).
+3. **Parches del mapa** (`hidden` / `map_patch_column`, 4 % en M4): cada celda
+   recorría los 64 parches comprobando el bit activo y la capa. Ahora una
+   máscara por capa (recalculada al cambiar la máscara o el índice de
+   parches) y solo se visitan esos bits, en el mismo orden.
+4. **HUD** (`hud_renderer_draw`, 3 %): la serie cambia casi cada fotograma y
+   se comparaban las 1064 palabras una a una; ahora cada columna se compara
+   por pares de palabras y se salta entera si no cambió (las que cambian
+   siguen celda a celda, igual que antes). Los tramos opacos de cada fila se
+   recalculan solo después de rasterizar alguna celda.
+5. **Rectángulos del fondo** (`__rdpq_texture_rectangle_scaled_offline`,
+   2–3 %): con el rectángulo de exactamente `4·ancho × 4·alto` cuartos de
+   píxel y sin espejo, los pasos `((s1−s0)<<7)/(x1−x0)` son exactamente
+   `1<<10` y el rectángulo sin escala de libdragon emite las mismas cuatro
+   palabras (mismo recorte de `x0,y0 < 0` y `x1,y1 > 4095`) sin las dos
+   divisiones. Comprobado en el anfitrión con las dos funciones de
+   `rdpq_rect.h`: 20 000 000 de casos aleatorios (coordenadas negativas,
+   fraccionarias, más allá de 1024, escalas distintas), 7,6 M por el camino
+   nuevo, mismas palabras.
+6. **`palette_slot`**: se mira primero la ranura que respondió la última vez
+   (las ranuras tienen ids distintos: misma ranura y mismo sello LRU).
+7. **Clave del fondo grabado**: `memcmp` de libc iba byte a byte por la clave
+   (~1,2 KB, tres veces por pasada); ahora palabra a palabra (igualdad de los
+   mismos bytes; las claves se borran con `memset` antes de llenarlas).
+
+RAM: +1216 B de texto, +8 B de datos, +144 B de bss; caché de escena **216 ranuras** (`MSX CACHE slots=216`).
+
+**Medida** (ares, `:96`, `qa_play.py` de QA con el mando ciego de QA —
+`--fire --jump 2 --back 12 --up 9 --bomb --lifebar --cont --crouch 17` —,
+75 s de juego desde el menú de pruebas, Marco; base = `e8ecd237` sin cambios,
+mismo `make`). Ventanas de 300 fotogramas sin la primera (la carga); medias
+por ventana. El recorrido no es determinista (el mando va por tiempo de juego
+estimado): se anota hasta dónde llegó la cámara.
+
+| prueba | `multi`/300 | `cpu` | `begin`+`bgreq` | `bg` | `hud` | `prep` | cámara |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| M4 base (QA c0 / c1 / `b`) | 82 / 36 / 71 | 11,7 / 9,6 / 11,2 ms | 0,74–0,78 | 3,2 / 1,7 / 3,2 | 0,58–0,65 | 1,73–1,80 | 1000 |
+| M4 nuevo | **27** | **9,2 ms** | 0,34 | 2,1 | 0,41 | 1,56 | 1000 |
+| M5s1 base (QA c0 / `b` / `b2`) | 39 / 35 / 51 | 10,3 / 9,9 / 10,7 ms | 0,67–0,68 | 2,7–2,8 | 0,59–0,60 | 1,54–1,64 | 880 |
+| M5s1 nuevo (dos tandas) | **10 / 15** | **7,9 / 8,0 ms** | 0,24 | 2,1 | 0,40 | 1,31 | 600 |
+| M6s1 base (QA c0 / `b`) | 74 / 87 | 11,7 / 12,2 ms | 0,68 | 4,3–4,5 | 0,62–0,65 | 1,84–1,94 | 1056 |
+| M6s1, solo 1, 4 y 5 | 51 | 10,6 ms | 0,24 | 4,4 | 0,42 | 1,61 | 1056 |
+| M6s1 nuevo (dos tandas) | **42 / 33** | **10,0 ms** | 0,25 | 4,1 | 0,45–0,46 | 1,51–1,52 | 2755 / 2240 |
+
+En M6s1 con la misma cámara (parada en 1056, la base y la tanda con 1, 4 y 5)
+las ventanas estables pasan de 63–98 a 32–45 `multi`. En M5s1 las dos tandas
+nuevas se quedaron en la cámara 600 (43 de los 45 enemigos que la sueltan,
+`MSX defeated=`); las de la base, en 880. Ninguno de los ficheros cambiados
+es lógica del juego (`gameplay`, `neo_*` intactos; las 219 familias y
+el resto de `make check` iguales, salvo los 2 pasos bloqueados por datos).
+
+**Lo que queda** (medido, no hecho):
+
+- **Grabación del fondo negada por el montón**: en M4–M6 el montón libre en
+  juego es 269–277 KB (`heap_low`), por debajo de `BG_RECORD_MIN_FREE`
+  (256 KB de margen + 32 KB de un bloque): con la cámara quieta, el fondo se
+  dibuja entero cada fotograma en vez de repetir los bloques grabados. Es el
+  21 % de los fotogramas lentos de M4 y el 9 % de los de M6s1. Hace falta
+  RAM (~20 KB más libres en juego) o medir el tamaño real de los bloques
+  (`bgmax`, solo con `MSX_DIAG`) para fijar el umbral con ese dato.
+- **CRC de cada bloque descodificado**: ≈ 90 % de `decode_active` (4–5 % de
+  los fotogramas lentos; el bucle por tabla son 10 instrucciones por byte).
+  Por palabras (*slicing-by-4*) serían ≈ 8, con 3 KB más de tablas que
+  pueden costar una ranura de la caché: no se ha hecho.
+- **`rspq_highpri_sync` del mezclador** (≈ 40 % de `prep` en los fotogramas
+  lentos: la CPU espera a que el RSP atienda la cola de prioridad): audio,
+  carril M.
+- **Mundo** (`sim`, 33–38 %): repartido (`neo_world_tick`, `ga_*`,
+  `neo_kernel_sweep`, `scene_stage_rom` con colisiones en su memo de 128).

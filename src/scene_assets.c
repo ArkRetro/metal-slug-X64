@@ -61,7 +61,17 @@ static int16_t chunk_slot[CHUNKS_ALL];   // slot index or -1: the cache has at m
 static uint8_t chunk_state[CHUNKS_ALL];
 enum { CHUNK_PINS=0x0f,CHUNK_REQUEST=0x70 };
 static inline unsigned request_rank(unsigned c) {return (chunk_state[c]&CHUNK_REQUEST)>>4;}
-static inline void request_set(unsigned c,unsigned rank) {chunk_state[c]=(uint8_t)((chunk_state[c]&~CHUNK_REQUEST)|(rank<<4));}
+/* Chunks with each request rank (1..4; [0] unused): start_next looks for the
+ * highest rank present and stops at its first chunk, the one the full scan
+ * picked (lowest index of the highest rank); with no request it scans nothing. */
+static unsigned rank_count[5];
+static inline void request_set(unsigned c,unsigned rank) {
+    unsigned old=request_rank(c);
+    if (old) rank_count[old]--;
+    if (rank) rank_count[rank]++;
+    chunk_state[c]=(uint8_t)((chunk_state[c]&~CHUNK_REQUEST)|(rank<<4));
+}
+static inline unsigned request_top(void) {for (unsigned r=4;r;r--) if (rank_count[r]) return r;return 0;}
 /* pinned / map_chunk / warm_queued: one bit per chunk (5.8 KB of bss less than bool arrays). */
 static uint8_t pinned_bits[(CHUNKS_ALL+7)/8],map_bits[(CHUNKS_ALL+7)/8],warm_bits[(CHUNKS_ALL+7)/8];
 static inline bool bit_get(const uint8_t *b,unsigned i) {return (b[i>>3]>>(i&7u))&1u;}
@@ -143,8 +153,8 @@ static int warm_candidate(void) {
 static void start_next(void) {
     if (active_chunk>=0 || pi_busy()) return;
     int chosen=-1;bool warm=false;
-    for (unsigned i=0;i<CHUNKS_ALL;i++)
-        if (request_rank(i) && (chosen<0 || request_rank(i)>request_rank((unsigned)chosen))) chosen=(int)i;
+    unsigned top=request_top();
+    if (top) for (unsigned i=0;i<CHUNKS_ALL;i++) if (request_rank(i)==top) {chosen=(int)i;break;}
     if (chosen<0) { chosen=warm_candidate();warm=true; }
     if (chosen<0) return;
     int victim=-1;
@@ -200,9 +210,7 @@ void scene_service(void) {
      * in the first 70 gameplay frames, a third of them shown late. A
      * synchronous wait or a pending request still takes it now. */
     if (active_warm && !timing_depth) {
-        bool asked=false;
-        for (unsigned i=0;i<CHUNKS_ALL && !asked;i++) asked=request_rank(i)!=0;
-        if (!asked) return;
+        if (!request_top()) return;
     }
     // Prefetch spends at most SCENE_SERVICE_DECODES decodes per frame; the
     // chunk stays in its staging buffer for the next frame. A synchronous

@@ -113,6 +113,10 @@ static void draw(surface_t *s,unsigned cursor) {
         if (r->count) text(s,22,y,table+r->options+NAME_CHARS*v,NAME_CHARS);
         else {uint8_t d[2]={(uint8_t)(v>=10?'0'+v/10:' '),(uint8_t)('0'+v%10)};text(s,22,y,d,2);}
     }
+    /* Port credit (requested by the port's author; not in the ROM), in the
+     * same fix font, centred under the settings. */
+    static const uint8_t credit[]="Port by Arkretro";
+    text(s,(40-(sizeof credit-1))/2,28,credit,sizeof credit-1);
 }
 void msx_options_menu(void (*idle)(void)) {
     if (!row_count) return;

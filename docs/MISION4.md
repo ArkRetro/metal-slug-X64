@@ -1104,3 +1104,58 @@ Privados: `filesystem/mission4/s1/{map.json,map_observed.json,collision.json,col
 - Ojo con la matriz: una ares huérfana de una pasada parada (padre muerto) dejó su ventana en `:71` y la siguiente
   pasada falló `chars` y `m4` (las teclas iban a la otra ventana); al repetirlas solas, PASS. Parar siempre también
   el proceso `ares` hijo.
+
+## Celdas animadas de la etapa 1 (QA5 de la ROM 56, carril J)
+
+**Síntoma.** Al cargar la M4 E1, `MSX stage 1 cells: 141 animated cells
+drawn with their first image (explicit stop: more than 16 phase patterns or
+a delta beyond int8)`: esas celdas quedaban quietas.
+
+**Causa.** Cada celda del paquete lleva sus 8 imágenes por fase (registro
+de 22 bytes, `pack_mission.py --rom-layers`, de los mapas y la
+autoanimación de la ROM). El cargador (`scene_assets.c`, `cell_pattern`)
+las guardaba como primera imagen + un patrón compartido de 8 diferencias
+**int8**, con 16 patrones como mucho. La M4 E1 tiene 1519 celdas animadas
+con **100 patrones** distintos y diferencias de hasta 464 (las imágenes de
+cada fase se deduplican por contenido, así que no son consecutivas): 125
+celdas pasaban de int8 y 16 más se quedaban sin patrón (141). El resto de
+etapas: 1 o 2 patrones, diferencias ≤ 7.
+
+**Arreglo (sin aproximar).** Diferencias **int16** tomadas módulo 0x10000
+(`(int16_t)(uint16_t)(ph[k] − ph[0])`; al sumarlas en `uint16_t` dan
+exactamente las 8 ids) y `SCENE_CELL_PATTERNS` 16 → 128 (M4 E1 usa 101 con
+el de la M1). Se compara el patrón entero (`sizeof(d)`, no 8 bytes). 2 KB
+estáticos más; la caché de escena sigue en 218 ranuras.
+
+**Prueba.** `tools/test_pack_compression.py` (en `make check`) compara ahora
+cada celda de los seis paquetes de misión tal como la sirve el cargador
+(`scene_cell_phase` en las 8 fases, volcado de `pack-loader`) con las 8 ids
+de su registro en el paquete: **71 826 celdas (6875 animadas), todas
+iguales**. ares (Fio, M4 E1 hasta la cámara 2160): sin la parada. **Pendiente:**
+la comparación con píxeles de una captura MAME de esas 141 celdas (capa 2,
+x 16 896..22 528 del paquete): las ids son las del paquete, que sale de la
+ROM, pero no hay aún captura de la zona donde se ven.
+
+## Discos blanco y negro en la cámara 1000 (QA7 de la ROM 56): son del original
+
+**Informe.** Con Fio, M4 E1, cámara ≈ 1000: un disco negro macizo y otro
+blanco macizo sobre la escena (`qa56/runs/c3_m4/g003_5_1000.png`).
+
+**ares (carril J, Fio, 110 s).** Se repite al destruir el coche `027F54` de
+la cámara 1000: un disco blanco (captura `g018`) y uno negro (`g019`) junto
+al coche que explota.
+
+**MAME 0.264.** `run4` desde el arranque guardando secciones (la M4 empieza
+en `sec05_175254` en esta réplica) y volcados cada 3 fotogramas:
+
+```sh
+export MSX_FULL_STATES=$C/states MSX_FULL_LOAD=sec05_175254 MSX_FULL_LOAD_FRAME=175254 MSX_FULL_GRID_TAP=0 \
+  MSX_FULL_GIVE_WEAPON=176050:a MSX_FULL_FIRST_DUMP=176100 MSX_FULL_PERIOD=3 MSX_FULL_DENSE=1 MSX_FULL_LAST=177300
+sh tools/run_capture_fullgame.sh $C/car1
+```
+
+El coche muere en 176678 (`0284F2`) y su explosión final (`0285EA`,
+`01C71E`) en 177124. Las fotos de MAME muestran **los mismos discos
+macizos**: blanco en 176676, negro en 176682, negro en 177126 y blanco y
+negro juntos en 177129. Es el destello de las explosiones grandes del
+juego original, no un fallo del port: no se cambia nada.

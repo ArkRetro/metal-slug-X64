@@ -877,19 +877,15 @@ bool scene_mission_load(unsigned mission) {
 }
 /* Phase patterns of the map cells: Mission 1's (scene_meta.h), then those a
  * stage adds (scene_stage_load). */
-int8_t scene_cell_patterns[SCENE_CELL_PATTERNS][8]=SCENE_CELL_PATTERNS_INIT;
+int16_t scene_cell_patterns[SCENE_CELL_PATTERNS][8]=SCENE_CELL_PATTERNS_INIT;
 static unsigned cell_patterns=SCENE_CELL_PATTERN_COUNT,pattern_stops;
 static uint8_t cell_pattern(const uint16_t ph[8]) {
-    int8_t d[8];bool moving=false;
-    for (unsigned k=0;k<8;k++) {
-        int v=(int)ph[k]-(int)ph[0];
-        if (v<-128 || v>127) {pattern_stops++;return SCENE_CELL_STATIC;}
-        d[k]=(int8_t)v;moving|=v!=0;
-    }
+    int16_t d[8];bool moving=false;
+    for (unsigned k=0;k<8;k++) {d[k]=(int16_t)(uint16_t)(ph[k]-ph[0]);moving|=d[k]!=0;}   /* exact modulo 0x10000 */
     if (!moving) return SCENE_CELL_STATIC;
-    for (unsigned p=0;p<cell_patterns;p++) if (!memcmp(scene_cell_patterns[p],d,8)) return (uint8_t)p;
+    for (unsigned p=0;p<cell_patterns;p++) if (!memcmp(scene_cell_patterns[p],d,sizeof(d))) return (uint8_t)p;
     if (cell_patterns==SCENE_CELL_PATTERNS) {pattern_stops++;return SCENE_CELL_STATIC;}
-    memcpy(scene_cell_patterns[cell_patterns],d,8);return (uint8_t)cell_patterns++;
+    memcpy(scene_cell_patterns[cell_patterns],d,sizeof(d));return (uint8_t)cell_patterns++;
 }
 #define LIDLE() do {if (load_idle) load_idle();} while (0)
 bool scene_stage_load(unsigned index) {
@@ -980,7 +976,8 @@ bool scene_stage_load(unsigned index) {
     /* Cells: 22-byte records (u8 layer, 8 image ids) converted to the
      * 8-byte scene_map_cell_t, the image
      * ids rebased to the stage's images; an animated cell's phase deltas
-     * become a pattern (Mission 2: one, 0..7) appended after Mission 1's. */
+     * become a pattern (Mission 2: one, 0..7; Mission 4 stage 1: 100, deltas up
+     * to 464) appended after Mission 1's. */
     _Static_assert(sizeof(scene_map_cell_t)==8,"scene_map_cell_t layout");
     /* The records pass through a scratch block, CELL_PIECE at a time, freed
      * below: the table takes 8 bytes per cell of the stage's slots, not the
@@ -998,7 +995,7 @@ bool scene_stage_load(unsigned index) {
         if ((i&1023u)==1023u) LIDLE();
     }
     free(raw);
-    if (pattern_stops) debugf("MSX stage %u cells: %u animated cells drawn with their first image (explicit stop: more than %u phase patterns or a delta beyond int8)\n",index+1,pattern_stops,SCENE_CELL_PATTERNS);
+    if (pattern_stops) debugf("MSX stage %u cells: %u animated cells drawn with their first image (explicit stop: more than %u phase patterns)\n",index+1,pattern_stops,SCENE_CELL_PATTERNS);
     LIDLE();
     /* Images: 8-byte records (page, palette, y, height) read at the end of
      * their table and expanded forward (never over an unread record). */

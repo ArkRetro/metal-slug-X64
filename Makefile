@@ -1695,6 +1695,9 @@ check-core: $(BUILD_DIR)/continue_fixture.h $(BUILD_DIR)/legs_fixture.h $(BUILD_
 	$(BUILD_DIR)/host/diorama-building
 	$(HOST_CC) $(HOST_CFLAGS) tools/test_marco_common.c src/marco_common.c src/marco_upper.c src/marco_controller.c src/marco_animation.c src/neo_animation.c -o $(BUILD_DIR)/host/marco-common
 	$(BUILD_DIR)/host/marco-common
+	# The N64 pad's vehicle exits (docs/CONTROLES.md): A+B riding, C-up, C-down.
+	$(HOST_CC) $(HOST_CFLAGS) -I$(BUILD_DIR) tools/test_vehicle_pad.c src/gameplay.c src/neo_pause.c src/msx_sfx.c src/neo_collision.c src/neo_vehicle.c $(WORLD_SRCS) -o $(BUILD_DIR)/host/vehicle_pad
+	$(BUILD_DIR)/host/vehicle_pad
 # Mission 1 boss (docs/JEFE_MISION1.md): ROM-derived tables and fight fixtures.
 $(BUILD_DIR)/boss_tables.h: tools/compile_boss_tables.py data/boss_tables.json data/boss_programs.json
 	python3 tools/compile_boss_tables.py

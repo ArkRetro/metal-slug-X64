@@ -7,8 +7,8 @@ seconds the picture is darker than the play (the fade 009C0A to -8) and
 stands still but for the cells of the blinking PAUSE (fix 725A: column 18,
 row 26), which is seen both shown and hidden, with no simulation log;
 Start resumes (MSX PAUSE off), the picture is as bright as before and the
-game goes on; then a second pause ended by R (MSX reset, MSX PAUSE off
-(reset)). Uses the X display in DISPLAY (one shared display per agent).
+game goes on; then a second pause with R (the bomb, the arcade's C)
+held and released, ended by Start: R resets nothing (no MSX reset). Uses the X display in DISPLAY (one shared display per agent).
 Last line: RESULT: PASS/FAIL."""
 import argparse,os,re,subprocess,sys,time
 from pathlib import Path
@@ -87,8 +87,10 @@ try:
     checks['picture moves after resume']=ImageChops.difference(second.convert('RGB'),moved.convert('RGB')).getbbox() is not None
     checks['bright again after resume']=bright(moved)>bright(second)*1.05
     mark=len(log());ares_menu.held(key,'Return',log,r'MSX PAUSE on',20);wait(r'MSX PAUSE on',10,mark)
-    mark=len(log());ares_menu.held(key,'e',log,r'MSX PAUSE off \(reset\)',20);wait(r'MSX PAUSE off \(reset\)',10,mark);wait(r'MSX reset',10,mark)
-    checks['R resets from the pause']=True
+    key('keydown','e');paused_sleep(1);key('keyup','e')   # R is the bomb (the arcade's C): no reset
+    mark=len(log());ares_menu.held(key,'Return',log,r'MSX PAUSE off',20);wait(r'MSX PAUSE off',10,mark)
+    gs(1)
+    checks['R does not reset']='MSX reset' not in log() and 'PAUSE off (reset)' not in log()
     time.sleep(2)
     text=log()
     checks['no missing descriptor']='MSX native draw missing descriptor' not in text

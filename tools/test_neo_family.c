@@ -724,6 +724,36 @@ static ga_result_t soldier_tick_node(neo_gactor_t *a,neo_genv_t *e,const family_
 }
 #endif
 static bool skip(unsigned o) {return o==0x14 || o==0x16 || o==0x58 || o==0x59 || (o>=0x19 && o<=0x1c) || (o>=0x20 && o<=0x23) || (o>=0x44 && o<=0x4b);}
+#ifdef FAMILY_RAM
+/* The port's C-down exit (src/gameplay.c msx_game_mount_pad) presses B with
+ * down held when the vehicle's exit_ready says the original's exit without
+ * attack takes it. Checked on the captured updates: in the probed states,
+ * whenever the recorded input of a ridden vehicle holds down with a new B
+ * (and no A+B), the ROM's update leaves (0AA7FC kind 1) exactly when
+ * exit_ready held before it. (The SV-001 also jumps out from a drive or stop
+ * state when down and B come together, 092DDA/092F94 -> 093138 -> 0937C6 in
+ * one update, as in tankjump 10627: exit_ready waits for the crouch instead,
+ * one update later.) */
+typedef struct {int vehicle;uint32_t pre;uint8_t ready,pre92;} exit_probe_t;
+static unsigned exit_checks,exit_taken;
+static exit_probe_t exit_probe(const neo_gactor_t *a) {
+    exit_probe_t x={0,ga_l(a,0),0,ga_b(a,0x92)};uint32_t r=x.pre;
+    uint32_t o=(r>=0x93daau && r<=0x94cdeu)?r-0x11e0u:r;
+    if (neo_tank_routine(r) && (o==0x9315eu || o==0x9321au)) {x.vehicle=1;x.ready=neo_tank_exit_ready(a);}
+    else if (neo_slug_routine(r) && (r==0x34868u || r==0x346fau || r==0x3479cu || r==0x348f0u || r==0x349d8u)) {x.vehicle=2;x.ready=neo_slug_exit_ready(a);}
+    else if (neo_slugnoid_routine(r) && r==0x96e02u) {x.vehicle=3;x.ready=neo_slugnoid_exit_ready(a);}
+    else if (neo_m3veh_routine(r) && (r==0xacb96u || r==0xacc18u || r==0xaccd4u || r==0xacd96u)) {x.vehicle=4;x.ready=neo_m3veh_exit_ready(a);}
+    return x;
+}
+static int exit_check(const exit_probe_t *x,const neo_gactor_t *a,uint16_t pad,uint32_t frame) {
+    if (!x->vehicle || (pad&0xa2u)!=0x22u) return 0;
+    uint32_t r=ga_l(a,0),o=(r>=0x93daau && r<=0x94cdeu)?r-0x11e0u:r;
+    bool left=x->vehicle==1?o==0x937e4u:x->vehicle==2?(r==0x345a0u || r==0x345e0u):x->vehicle==3?(!x->pre92 && ga_b(a,0x92)==1u):r==0xac870u;
+    exit_checks++;if (left) exit_taken++;
+    if (left!=(x->ready!=0)) {fprintf(stderr,"frame %u: vehicle %d routine %05x, down+B: exit_ready %u but the ROM %s\n",frame,x->vehicle,(unsigned)x->pre,x->ready,left?"left":"stayed");return 1;}
+    return 0;
+}
+#endif
 int main(void) {
     /* Node addresses are not in the fixture: a child's recorded +0C names
      * its creator. */
@@ -1114,7 +1144,13 @@ e.solid=solid;e.creator=creator_of;e.actor=actor_of;e.creator_alive=creator_aliv
         bool as_soldier=soldier_node(ga_l(a,0)) && first>=0xae000u && first<0xb1000u;
         ga_result_t r=as_soldier?soldier_tick_node(a,&e,u):neo_region_tick(a,&e);
 #else
+#ifdef FAMILY_RAM
+        exit_probe_t probe=exit_probe(a);uint16_t probe_pad=venv.input[0][0];
+#endif
         ga_result_t r=neo_region_tick(a,&e);
+#ifdef FAMILY_RAM
+        if (r==GA_MORE && exit_check(&probe,a,probe_pad,u->frame)) return 1;
+#endif
 #endif
 #ifdef FAMILY_LEAVE
         {static const uint32_t lv[][2]=FAMILY_LEAVE;bool leave=false;
@@ -1329,6 +1365,9 @@ e.solid=solid;e.creator=creator_of;e.actor=actor_of;e.creator_alive=creator_aliv
         printf("blasts 0644C4/0646B0: %u born, %u facing left (+15 bit 0)\n",sgun_born,sgun_left);
         if (!sgun_left || sgun_left==sgun_born) {fprintf(stderr,"the blast family must hold shots facing both ways\n");return 1;}
     }
+#ifdef FAMILY_RAM
+    if (exit_checks) printf("C-down exit_ready: %u ridden updates with down + new B, %u left (0AA7FC kind 1), all as predicted\n",exit_checks,exit_taken);
+#endif
     printf("PASS: family %s%s: %u nodes, %u closed-loop updates (frames %u..%u), %u bytes, %u deletions, %u draws, %u player contacts, %u collision stamps, %u children outside the family, %u deleted by 004192, %u created outside, %u pickups, %u soldiers%s\n",
         STR(FAMILY_NAME),stopped?" (to its explicit stop)":"",(unsigned)NN,(unsigned)NU,UPDATES[0].frame,UPDATES[NU-1].frame,compared,deleted,draws,contacts,stamps,externals,killed_children,injected,pickups_checked,left,swapped?", map swap requested":"");
     return 0;

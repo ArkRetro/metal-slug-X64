@@ -24,7 +24,7 @@ p.add_argument('--next',action='store_true')
 p.add_argument('--boss',action='store_true')
 p.add_argument('--lifebar',action='store_true',help='Z in the test menu: the optional life bar (not arcade); needs N64 Z on the key z (tools/ares_private_data.py)')
 p.add_argument('--aimup',action='store_true',help='Up held all the time while walking (a player\'s choice: the last enemy 04153E hangs over the arena)')
-p.add_argument('--bomb',type=float,default=0.0,help='a grenade (Z) every this many seconds (needs --lifebar: the key z)')
+p.add_argument('--bomb',type=float,default=0.0,help='a grenade (N64 R, key e) every this many seconds')
 import ares_padtest as pt;pt.add_args(p);pt_ticks=pt.ticks
 p.add_argument('--ares',default='/workspace/emulator/build/rundir/bin/ares');p.add_argument('--data',default='/workspace/emulator/data146')
 a=p.parse_args();out=Path(a.out);out.mkdir(parents=True,exist_ok=True)
@@ -109,7 +109,7 @@ try:
         # of 1104 the jumpers stand on the platforms all over the screen).
         left=back or (bool(a.sweep) and (t%a.sweep)<a.sweep/2)
         hold('Right',not left and not up);hold('Left',left and not up);hold('Down',back);hold('a',bool(a.jump) and (t%a.jump)<0.2);hold('b',a.fire and int(t*10)%2==0)
-        if a.lifebar:hold('z',bool(a.bomb) and (t%a.bomb)<0.15)
+        hold('e',bool(a.bomb) and (t%a.bomb)<0.15)
         if t>=nextgrab:
             subprocess.run(['import','-display',os.environ['DISPLAY'],'-window','root',str(out/f'g{k:03d}_{cam}_{mm[-1][1] if mm else 0}.png')]);k+=1;nextgrab=t+a.period
         time.sleep(.03)

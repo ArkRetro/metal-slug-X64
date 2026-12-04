@@ -138,6 +138,16 @@ ga_result_t neo_tank_tick(neo_gactor_t *a,neo_genv_t *e);
 bool neo_tank_routine(uint32_t routine);
 ga_result_t neo_slugnoid_tick(neo_gactor_t *a,neo_genv_t *e);
 bool neo_slugnoid_routine(uint32_t routine);
+/* The port's C-down exit (src/gameplay.c mount_pad): true when a B press
+ * with down held, in the vehicle's next update, takes the original's exit
+ * without attack (0AA7FC kind 1): SV-001 0937C6 (crouched 09315E/09321A,
+ * also the copy 093C9A), Camel Slug 03517C (on the ground), Slugnoid
+ * 096708 (crouched 096E02 with +84, the crouch program at its end),
+ * Mission 3 vehicle 0AE260 (+99: landed with down 0ACD96). */
+bool neo_tank_exit_ready(const neo_gactor_t *a);
+bool neo_slug_exit_ready(const neo_gactor_t *a);
+bool neo_slugnoid_exit_ready(const neo_gactor_t *a);
+bool neo_m3veh_exit_ready(const neo_gactor_t *a);
 uint32_t neo_slug_k14594(neo_gactor_t *a,neo_genv_t *e);   /* 014594 */
 uint32_t neo_slug_k143ee(neo_gactor_t *a,neo_genv_t *e);   /* 0143EE */
 /* neo_tread.c: the SV-001's tread body 014AE8..0153EE. */

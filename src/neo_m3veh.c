@@ -750,6 +750,9 @@ static bool children(uint32_t r) {
     }
     return false;
 }
+/* 0AE260: down+B leaves (0ACE44, kind 1) once +99 is set (0ACD8C: landed
+ * with down held; 0ACCBE clears it). */
+bool neo_m3veh_exit_ready(const neo_gactor_t *a) {return ga_b(a,0x99)!=0;}
 bool neo_m3veh_routine(uint32_t r) {return vehicle(r) || children(r) || wings(r);}
 ga_result_t neo_m3veh_tick(neo_gactor_t *a,neo_genv_t *e) {
     uint32_t r=ga_l(a,0);

@@ -168,8 +168,9 @@ void msx_diag_game(const void *game,uint16_t buttons) {
     sample_pools(g);
     observe_stops(g);
     observe_events(g);
-    /* Pad (diagnostic builds only; the C buttons are unused by the game):
-     * C-left+C-right dumps the ring, C-up+C-down selects the next entity. */
+    /* Pad (diagnostic builds only; C-left / C-right are unused by the game,
+     * C-up / C-down leave a ridden vehicle, docs/CONTROLES.md): C-left+C-right
+     * dumps the ring, C-up+C-down together selects the next entity. */
     uint16_t pressed=buttons&~d.buttons;d.buttons=buttons;
     if ((buttons&3u)==3u && (pressed&3u)) {msx_diag_event(MSX_EV_COMBO,0,0,0);msx_diag_dump("pad");print_slowest();}
     if ((buttons&12u)==12u && (pressed&12u)) {

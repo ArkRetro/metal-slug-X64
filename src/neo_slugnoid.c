@@ -694,6 +694,11 @@ static ga_result_t burst_tick(neo_gactor_t *a,neo_genv_t *e) {
     if (!ga_anim_start(a,e,0x22cf2c,0x100)) return GA_UNSUPPORTED;
     SL(0,0xad88a);return neo_tank_tick(a,e);
 }
+/* 096E02 (crouched): 096708 exits (kind 1) with down+B when +84 is set and
+ * 00427A ends the crouch program (B before that jumps: 096F86). */
+bool neo_slugnoid_exit_ready(const neo_gactor_t *a) {
+    return ga_l(a,0)==0x96e02u && ga_b(a,0x84) && (ga_b(a,0x15)&0x40u) && ga_anim_final_frame(a);
+}
 bool neo_slugnoid_routine(uint32_t r) {
     switch (r) {
     case 0x9692c: case 0x96a10: case 0x96a60: case 0x96b32: case 0x96b62: case 0x96ba6: case 0x96bbe:

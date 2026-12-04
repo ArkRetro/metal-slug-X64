@@ -41,11 +41,11 @@ p.add_argument('--expect',default='',help='comma list of vehicle kinds that must
 p.add_argument('--seconds',type=float,default=1500);p.add_argument('--wait',type=float,default=60,help='seconds the pad waits on a vehicle')
 p.add_argument('--jump',type=float,default=2.5);p.add_argument('--up',type=float,default=5.0);p.add_argument('--period',type=float,default=4.0)
 p.add_argument('--no-lifebar',dest='lifebar',action='store_false')
-p.add_argument('--ride',choices=('wait','forward'),default='wait',help='while riding: wait (stand still, no fire) or forward (a 5 s cycle: 2 s right, 3 s still, the vehicle fire B in the last 0.6 s; never A: A+B is the exit) to take the vehicle to the enemies (the Slugnoid of m5s3, B69)')
+p.add_argument('--ride',choices=('wait','forward'),default='wait',help='while riding: wait (stand still, no fire) or forward (a 5 s cycle: 2 s right, 3 s still, the vehicle fire B in the last 0.6 s; A+B no longer leaves: C-up / C-down are the exits) to take the vehicle to the enemies (the Slugnoid of m5s3, B69)')
 import ares_padtest as pt;pt.add_args(p);pt_ticks=pt.ticks
 p.add_argument('--ares',default=EMU+'/build/rundir/bin/ares');p.add_argument('--data',default=EMU+'/data146')
 a=p.parse_args();out=Path(a.out);out.mkdir(parents=True,exist_ok=True)
-if a.lifebar:   # N64 Z on the key z in a private copy of the ares data (tools/ares_private_data.py)
+if a.lifebar or a.rider:   # N64 Z on the key z, C-up / C-down on u / j, in a private copy of the ares data (tools/ares_private_data.py)
     import sys;sys.path.insert(0,str(Path(__file__).resolve().parent));from ares_private_data import private_data;a.data=private_data(a.data,out)
 expect=[int(k) for k in (a.expect or {'m1':'2,1','m2s3':'3','m3':'4','m4':'1','m5s3':'3'}[a.mission]).split(',')]
 env=dict(os.environ,XDG_DATA_HOME=a.data,XDG_CONFIG_HOME=EMU+'/config146',XDG_RUNTIME_DIR=EMU+'/runtime',
@@ -107,10 +107,10 @@ try:
         up=not riding and ((stuck and c9<5.0) or (not stuck and bool(a.up) and (t%a.up)>a.up-1.2))   # on foot: aim up a while
         left=stuck and c9<3.0
         # A vehicle waiting for its rider (actor.c `MSX vehicle waiting`, twice a second): walk to it and hop on.
-        # (a kind already done or not expected is left alone: 0345E0 Camel 2, 092B0E/093D76 SV-001 1, 096BA6 Slugnoid 3)
+        # (a kind already done or not expected is left alone: 0345E0 Camel 2, 092B0E/093D76 SV-001 1, 096A60/096BA6 Slugnoid 3)
         nw=text.count('MSX vehicle waiting');vw=re.findall(r'MSX vehicle waiting routine=(\w+) dx=(-?\d+) dy=(-?\d+)',text[text.rfind('MSX vehicle waiting'):]) if nw else []
         if nw!=seen_wait[0]:seen_wait[:]=[nw,t]
-        wkind={'0345e0':2,'092b0e':1,'093d76':1,'096ba6':3}.get(vw[-1][0]) if vw else None
+        wkind={'0345e0':2,'092b0e':1,'093d76':1,'096a60':3,'096ba6':3}.get(vw[-1][0]) if vw else None
         seek=not riding and vw and t-seen_wait[1]<1.5 and wkind in expect and wkind not in done
         if vw:vw=[(x,y) for _,x,y in vw]
         # A vehicle the pad cannot reach (dx unchanged 8 s: behind the camera's left edge) is left for 20 s.
@@ -124,9 +124,9 @@ try:
         else:
             hold('Up',up);hold('Left',left);hold('Right',(fwd and c5<2.0) or (not waiting and not left and (stuck or not up)));hold('a',not riding and bool(a.jump) and (t%a.jump)<0.2)
         hold('b',(not waiting and not seek and int(t*10)%2==0) or (not seek and fwd and c5>=4.4 and int(t*10)%2==0))   # no fire while hopping on: A+B is the exit (0AA7FC kind 1)
-        if a.rider and riding:   # B82: a kind already checked is left (A+B, 0AA7FC kind 1) to reach the next vehicle
+        if a.rider and riding:   # B82: a kind already checked is left (C-down: the exit without attack, docs/CONTROLES.md) to reach the next vehicle
             km=re.findall(r'MSX player mounted vehicle kind=(\d+)',text)
-            if km and int(km[-1]) in done:hold('a',int(t*4)%2==0);hold('b',int(t*4)%2==0)
+            hold('j',bool(km) and int(km[-1]) in done)
         pm=re.findall(r'MSX panel (play|continue|game over)',text[-20000:])
         if pm and pm[-1]=='continue' and t>=next_start:tap('Return');next_start=t+1.0
         if t>=nextgrab:

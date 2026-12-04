@@ -66,7 +66,10 @@ con parallax, CI4/RDP y streaming PI DMA. El salto usa la ecuación aérea origi
 | Cruceta o stick | Mover a Marco y avanzar la cámara |
 | A | Saltar; soltar antes del siguiente salto |
 | B | Disparar; mantener para repetir |
-| R | Reiniciar la zona |
+| R | Granada |
+| C-arriba / C-abajo | Montado: salir del vehículo con ataque / sin ataque |
+
+Mando completo: [docs/CONTROLES.md](docs/CONTROLES.md).
 
 Puedes recorrer el tramo, saltar y combatir con los soldados rebeldes nativos.
 El tramo llega ahora a la cámara 1920 (antes 872), con el cambio de banco medio

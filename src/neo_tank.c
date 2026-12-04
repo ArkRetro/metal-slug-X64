@@ -39,10 +39,12 @@
  *
  * The damage reaction 09351A / 093576 on the ground and the destruction
  * with a rider 0938DA / 09391E (B52, MAME b52dmg / b52kill), in the air
- * 0935A8 / 0935EC (B59). Explicit stops (no capture holds them): the
- * jump 09333A (sound 1090), the air 09339E / 0933C2 / 09347A,
- * down 093138 / 09315E (sound 108F), 093204 / 09321A, 0937C6 (exit with
- * +77 >= 5), the bombs 0929E6 (0C0808) and the kind-5 shell 0950DC. */
+ * 0935A8 / 0935EC (B59). The jump 09333A (sound 1090), the air 09339E /
+ * 0933C2 / 09347A and the jump out 0937C6 / 0937E4 (B crouched, the exit
+ * without attack: family tankjump, MAME tank5), down 093138 / 09315E (sound
+ * 108F), 093204 / 09321A and the bombs 0929E6 (family tankcrouch, MAME
+ * tank6) are translated (docs/ARMAS_VEHICULOS.md). Explicit stop: the
+ * kind-5 shell 0950DC. */
 #define B(o) ga_b(a,(o))
 #define W(o) ga_w(a,(o))
 #define L(o) ga_l(a,(o))
@@ -863,6 +865,12 @@ static ga_result_t piece_tick(neo_gactor_t *a,neo_genv_t *e) {
     ga_project(a,e);
     if ((r=ga_anim_step(a,e,piece_call))<0) return GA_UNSUPPORTED;
     return r?GA_DELETE:(e->unsupported?GA_UNSUPPORTED:GA_MORE);
+}
+/* 09315E / 09321A (crouched on the ground, down held): B -> 0937C6, the
+ * jump out without attack (0AA7FC kind 1 at the end of program 292200). */
+bool neo_tank_exit_ready(const neo_gactor_t *a) {
+    uint32_t s=orig(ga_l(a,0));
+    return (s==0x9315eu || s==0x9321au) && (ga_b(a,0x15)&0x40u);
 }
 bool neo_tank_routine(uint32_t r) {
     switch (r) {

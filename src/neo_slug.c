@@ -633,6 +633,10 @@ static ga_result_t piece_tick(neo_gactor_t *a,neo_genv_t *e) {
     if ((int16_t)(W(0x40)-0x100u)<0) return GA_DELETE;
     return e->unsupported?GA_UNSUPPORTED:GA_MORE;
 }
+/* 03517C's down+B exit (kind 1) needs the camel on the ground (+15 bit 6);
+ * every ridden state calls it first (034868, 0346FA, 03479C, 0348F0,
+ * 0349D8). */
+bool neo_slug_exit_ready(const neo_gactor_t *a) {return (ga_b(a,0x15)&0x40u)!=0;}
 bool neo_slug_routine(uint32_t r) {
     switch (r) {
     case 0x3458e: case 0x345a0: case 0x345e0: case 0x34698: case 0x34868: case 0x346ea: case 0x346fa:

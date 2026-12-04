@@ -157,6 +157,9 @@ typedef struct {
      * native grenade 01BF46/01BF10 (grenades); other bomb types stop
      * explicitly (grenade_stops). */
     bool grenade,grenade_was_down;
+    /* The port's vehicle exits (N64 C-down / C-up, set by the caller like
+     * grenade; docs/CONTROLES.md): read by mount_pad while riding only. */
+    bool vehicle_exit,vehicle_attack_exit;
     /* H upper body (marco_hgun.c): fire states, sweeps and their diagonal
      * bullets; fire_was: the fire input of the previous tick (+9B bit 4). */
     marco_hgun_t hgun;bool fire_was;unsigned hgun_diagonal;uint8_t hgun_kind;
@@ -254,6 +257,9 @@ void msx_game_stage_descent_at(msx_game_t *game,int x,int y);
 void msx_game_begin_descent(msx_game_t *game,int32_t world_x,int32_t world_y,int32_t vx,int32_t vy);
 /* The buttons that are no new press of the update after a pause (0156FA). */
 void msx_game_resume_inputs(msx_game_t *g,uint8_t held);
+/* Player 1's vehicle input words 0CA1B8 (world.pad) for one original update,
+ * with the port's C-up / C-down exits (tools/test_vehicle_pad.c). */
+void msx_game_mount_pad(msx_game_t *g,int stick,bool jump,bool fire);
 void msx_game_update(msx_game_t *game,int direction,bool jump,bool fire);
 /* Reference build: the route planner of Mission 2 stage 3 (msx_autopilot.h)
  * replaces the pad's direction and jump while game->pilot.on; the release

@@ -101,4 +101,6 @@ auto-animación encendida (en `u1020` ya estaba apagada) y la negativa por
 - ares, cartucho normal (`tools/test_pause_ares.py`): START pausa; la imagen
   se oscurece, queda quieta salvo las celdas de PAUSE, que parpadea; sin
   registro de simulación con botones pulsados; START reanuda, la imagen
-  recupera el brillo y el juego sigue; R reinicia desde la pausa. **PASS.**
+  recupera el brillo y el juego sigue; R reiniciaba desde la pausa (quitado:
+  R es ahora la granada, docs/CONTROLES.md; la prueba comprueba que R no
+  reinicia). **PASS.**

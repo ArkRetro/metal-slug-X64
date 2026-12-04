@@ -108,7 +108,7 @@ for place in [int(x) for x in a.places.split(',')]:
             while given<15:
                 for side in ('Right','Left'):
                     key('keydown',side);gs(.5);gtap('x');gs(.3);gtap('x');gs(.3);key('keyup',side)
-                    gtap('z');gs(.2);gtap('x');gs(.6)
+                    gtap('e');gs(.2);gtap('x');gs(.6)
                     key('keydown','Down');gs(.3);gtap('x');gs(.4);key('keyup','Down')
                     key('keydown','Up');gs(.3);gtap('x');gs(.4);key('keyup','Up');gs(.2)
                 given=len(re.findall(r'MSX DIAG weapon given',log()[mark:]))
@@ -118,7 +118,7 @@ for place in [int(x) for x in a.places.split(',')]:
             (d/'bare.txt').write_text('\n'.join(bare)+'\n')
             checks['15 weapons given']=given>=15
             checks['no weapon role without parts (%d)'%len(bare)]=not bare
-        key('keydown','Right');gs(1.5);gtap('x');gs(.3);gtap('x');gs(.5);gtap('z');gs(.8);key('keyup','Right')
+        key('keydown','Right');gs(1.5);gtap('x');gs(.3);gtap('x');gs(.5);gtap('e');gs(.8);key('keyup','Right')
         gs(.3);gtap('x');gs(.5);key('keydown','Down');gs(.6);gtap('x');gs(.6);key('keyup','Down')
         key('keydown','Up');gs(.4);gtap('x');gs(.5);key('keyup','Up');gs(.3)
         grab('play.png')

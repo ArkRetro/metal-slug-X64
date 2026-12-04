@@ -116,20 +116,20 @@ try:
         # pad stands and fights a 12 s cycle: 0.8 s back left and fire left (a grenade at 1.5 s), 0.15 s turn right and
         # fire right (a grenade at 5.5 s), then 4 s walking on (with jumps); after 40 s stuck the cycle is 20 s, the last 8 s
         # firing upwards (Up held) while walking 4 s left and 4 s right (a flyer hovers anywhere over the street).
-        # Grenades need N64 Z on the key z (--lifebar's private ares data).
+        # Grenades: N64 R (the arcade's C) on the key e.
         if cam!=lastcam:lastcam=cam;stuck=t
         ph=-1;up=False
         if a.fire and t-stuck>6:
             if t-stuck<46:ph=(t-stuck-6)%12
             else:ph=(t-stuck-46)%20;up=ph>=12
         fight=0<=ph<8;left=0<=ph<0.8 or 12<=ph<16;right=(4<=ph<4.15) or (not fight and not up) or ph>=16
-        jump=bool(a.jump) and not fight and not up and (t%a.jump)<0.2;bomb=a.lifebar and (1.5<=ph<1.65 or 5.5<=ph<5.65)
+        jump=bool(a.jump) and not fight and not up and (t%a.jump)<0.2;bomb=1.5<=ph<1.65 or 5.5<=ph<5.65
         # The boss 02267E (camera list 0x15B0) comes from the left while the camera follows the player at 0x8000 to the
         # focus point 0x20 (MAME T): a 5 s cycle facing it, 0.15 s turning left, 3.5 s firing left (a jump at 1 s and
         # 2.6 s, a grenade at 2 s), then 1.35 s walking right to keep up with the camera.
         if a.boss and 'MSX boss layer 10D7B6' in text and 'MSX mission complete signal' not in text:
             bp=t%5;left=bp<0.15;right=bp>=3.65;up=False
-            jump=1.0<=bp<1.2 or 2.6<=bp<2.8;bomb=a.lifebar and 2.0<=bp<2.15
+            jump=1.0<=bp<1.2 or 2.6<=bp<2.8;bomb=2.0<=bp<2.15
             # The pad faces the boss (B78): the body keeps itself between the screen x 0x90 and 0xE0 (022872) while the
             # camera brings the player to the left edge, under the hull's tail, where the blind cycle fired at nothing.
             # The cartridge logs the body's screen x and the player's (`MSX boss body ... x=X ... player=PX,PY`, every 30
@@ -154,7 +154,7 @@ try:
                 if w-seq>=0.8:seq=None
         elif seq is not None:seq=None;jump=False
         hold('b',fire);hold('a',jump)
-        hold('z',bomb)
+        hold('e',bomb)
         if t>=nextgrab:
             subprocess.run(['import','-display',os.environ['DISPLAY'],'-window','root',str(out/f'g{k:03d}_{cam}_{mm[-1][1] if mm else 0}.png')]);k+=1;nextgrab=t+a.period
         time.sleep(.03)

@@ -565,7 +565,7 @@ recogida. Los puntos de los objetos `2A`/`2B` (100) los suman las carreras de
 actualización del jugador copia `+94` a `+93` (lo observado en
 `weapons.csv`) y aplica `0x0C337A`. Un disparo reserva con `0x0C0D64` del
 arma actual; las balas del port liberan con `0x0C0DFC` al desaparecer. El
-botón Z lanza una bomba (`0x0C478E`).
+botón R (el C de la Neo Geo; antes Z, docs/CONTROLES.md) lanza una bomba (`0x0C478E`).
 
 ### Paso 3: balas (`src/neo_bullet.c`)
 
@@ -647,7 +647,7 @@ Prueba de familia `grenade` (`cfam`: 10 granadas, 270 actualizaciones, tres
 explosiones). `--hit-to 1c152`: la granada que explota por `0x0049E8` antes
 de volar es el contacto. La traza guarda ahora la lectura de `10C068`.
 
-En el juego, Z lanza `0x01BF46` (o `0x01BF10` si `+90 = FF`: quieto) con la
+En el juego, R (antes Z) lanza `0x01BF46` (o `0x01BF10` si `+90 = FF`: quieto) con la
 posición de `0x0C4806` aproximada (`+72/+74` del jugador = −1/0x15, el valor
 de pie de `cfam`; el port no tiene esos campos) y la velocidad del jugador
 (`0x0C4834`). Otros tipos de bomba: parada explícita (`grenade_stops`).

@@ -7,6 +7,7 @@
 #include "neo_contact.h"
 #include "mission_camera.h"
 #include "marco_mount.h"
+#include "neo_region.h"   /* the vehicles' exit_ready (msx_game_mount_pad) */
 #include "marco_descent.h"
 #include "marco_thinfire.h"
 #include "msx_diag.h"
@@ -629,13 +630,38 @@ static void mount_record(msx_game_t *g,const neo_world_player_t *p) {
     m[0x6a]=0xff;   /* no dynamic collision object (RAM dumps: FF) */
     nwl(m,0,0);
 }
+/* The ridden vehicle of player 1 (slot 10C608: +0 its node word, +21 its
+ * kind from 0AA83A) is ready for the B press of its exit without attack. */
+static bool exit_ready(const msx_game_t *g) {
+    const uint8_t *b=g->world.vslots.slot[0].b;unsigned node=(unsigned)(b[0]<<8|b[1]);
+    if (!(node&0x8000u) || (node&0x7fffu)>=NEO_WORLD_GACTORS) return false;
+    const neo_gactor_t *a=&g->world.gactors[node&0x7fffu];uint32_t r=ga_l(a,0);
+    switch (b[0x21]) {
+    case 1: return neo_tank_routine(r) && neo_tank_exit_ready(a);
+    case 2: return neo_slug_routine(r) && neo_slug_exit_ready(a);
+    case 3: return neo_slugnoid_routine(r) && neo_slugnoid_exit_ready(a);
+    case 4: return neo_m3veh_routine(r) && neo_m3veh_exit_ready(a);
+    default: return false;   /* kind 5, the crank 095E58: down alone lets go (095C76) */
+    }
+}
 /* 0CA1B8 from the port's buttons: stick up/down/left/right (bits 0..3), A
  * (fire, bit 4), B (jump, bit 5), C (bomb, bit 6); new = pressed since the
- * previous update; A+B together is bit 7 (mask table 0CA1B0). */
-static void mount_pad(msx_game_t *g,int stick,bool jump,bool fire) {
-    uint8_t held=(uint8_t)((g->aim_up?1u:0u)|(g->crouch?2u:0u)|(stick<0?4u:0u)|(stick>0?8u:0u)|(fire?0x10u:0u)|(jump?0x20u:0u)|(g->grenade?0x40u:0u));
+ * previous update; A+B together is bit 7 (mask table 0CA1B0).
+ * The port's N64 pad (docs/CONTROLES.md): while riding (0C309C), bit 7 comes
+ * only from C-up, which holds A and B as the original's A+B does (the exit
+ * with attack); a real A+B keeps bits 4 and 5 without bit 7. C-down holds
+ * down and presses B when the vehicle's exit without attack takes it
+ * (exit_ready: SV-001 0937C6, Camel Slug 03517C, Slugnoid 096708, Mission 3
+ * vehicle 0AE260; the crank 095C76 lets go with down alone). On foot C-up
+ * and C-down add nothing. */
+void msx_game_mount_pad(msx_game_t *g,int stick,bool jump,bool fire) {
+    bool ride=g->mount==MSX_MOUNT_RIDE,crouch=g->crouch;
+    if (ride && g->vehicle_exit) {crouch=true;if (!(g->pad_held&0x20u) && exit_ready(g)) jump=true;}
+    if (ride && g->vehicle_attack_exit) {fire=true;jump=true;}
+    uint8_t held=(uint8_t)((g->aim_up?1u:0u)|(crouch?2u:0u)|(stick<0?4u:0u)|(stick>0?8u:0u)|(fire?0x10u:0u)|(jump?0x20u:0u)|(g->grenade?0x40u:0u));
     uint8_t pressed=(uint8_t)(held&~g->pad_held),fresh;g->pad_held=held;
     uint8_t h=neo_vslot_route(held,pressed,neo_vslot_masks,&fresh);
+    if (ride && !g->vehicle_attack_exit) {h&=(uint8_t)~0x80u;fresh&=(uint8_t)~0x80u;}
     g->world.pad[0]=fresh;g->world.pad[1]=h;
 }
 static marco_mount_in_t mount_in(const msx_game_t *g) {
@@ -1663,20 +1689,20 @@ static void play_update(msx_game_t *g,int direction,bool jump,bool fire) {
         int d2=(int16_t)(handler_x(g)-(int)g->world.ga_flags.walk_to[0]);
         int d3=(int16_t)((g->handler_prev_ok?g->handler_prev_sx:handler_x(g))-(int)g->world.ga_flags.walk_to[0]);
         if ((!d2 || (int16_t)((int16_t)d2^(int16_t)d3)<0) && g->grounded) {g->world.ga_flags.player_handlers=10;d2=0;}
-        direction=!d2?0:d2<0?1:-1;jump=false;fire=false;g->grenade=false;
+        direction=!d2?0:d2<0?1:-1;jump=false;fire=false;g->grenade=false;g->vehicle_exit=g->vehicle_attack_exit=false;
     } else if (g->world_enabled && g->world.ga_flags.player_handlers==10u) {
         /* 0CA49C: turn to walk_face[0] (FF: left) when +15 bit 0 differs; no buttons. */
         bool left=g->facing<0,want=g->world.ga_flags.walk_face[0]!=0;
-        direction=left==want?0:want?-1:1;jump=false;fire=false;g->grenade=false;
+        direction=left==want?0:want?-1:1;jump=false;fire=false;g->grenade=false;g->vehicle_exit=g->vehicle_attack_exit=false;
     } else if (g->world_enabled && g->world.ga_flags.player_handlers) {
-        direction=0;jump=false;fire=false;
+        direction=0;jump=false;fire=false;g->vehicle_exit=g->vehicle_attack_exit=false;
         /* 054B18 (sub.l d7,d7), 0537E4, 0455E6 and 041EBC (moveq #0,d7): the whole input word is 0, the bomb button too. */
         uint8_t h=g->world.ga_flags.player_handlers;
         if (h==1u || h==5u || h==7u || h==8u) g->grenade=false;
     }
     g->handler_prev_sx=handler_x(g);g->handler_prev_ok=true;
     /* Player 1's input words for the vehicles (0CA1B8), once per update. */
-    if ((g->ticks&1) && g->world_enabled) mount_pad(g,direction,jump,fire);
+    if ((g->ticks&1) && g->world_enabled) msx_game_mount_pad(g,direction,jump,fire);
     /* Mounted (0C309C) or ejected (0C3250): the vehicle and its turret take
      * the input; the player's own controls rest. */
     if (g->mount!=MSX_MOUNT_NONE) {direction=0;jump=false;fire=false;g->grenade=false;g->jump_pending=false;}

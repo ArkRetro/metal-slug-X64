@@ -428,6 +428,18 @@ int ga_anim_step(neo_gactor_t *a,neo_genv_t *e,ga_call_t call) {
     if (res!=NEO_ANIM_MORE && res!=NEO_ANIM_COMPLETE) {ga_fail(e,c.missing?c.missing:0x427a);return -1;}
     return res==NEO_ANIM_COMPLETE;
 }
+bool ga_anim_final_frame(const neo_gactor_t *a) {
+    const neo_anim_program_t *p=a->program;
+    if (!p) return true;                                                /* 004284 */
+    if (ga_w(a,0x26)!=0x100u) return false;
+    for (unsigned pc=a->cursor;pc<p->count;pc++) {
+        const neo_anim_command_t *c=&p->commands[pc];
+        if (c->kind==NEO_ANIM_FINISH) return true;
+        if (c->kind==NEO_ANIM_JUMP) return false;
+        if (c->kind==NEO_ANIM_WAIT) return c->operand==1u && pc+1u<p->count && p->commands[pc+1u].kind==NEO_ANIM_FINISH;
+    }
+    return false;
+}
 void ga_draw(neo_gactor_t *a,neo_genv_t *e,uint32_t descriptor) {
     if (!descriptor || !e->emit) return;                               /* 00A044: D7 = 0 draws nothing */
     uint8_t c=ga_b(a,0x4d);

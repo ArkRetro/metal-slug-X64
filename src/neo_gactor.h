@@ -377,6 +377,12 @@ bool ga_anim_start(neo_gactor_t *a,neo_genv_t *e,uint32_t tag,uint16_t speed); /
  * 1 complete, 0 more, -1 unsupported. */
 typedef bool (*ga_call_t)(neo_gactor_t *a,neo_genv_t *e,neo_anim_kind_t kind,uint32_t routine,uint16_t parameter);
 int ga_anim_step(neo_gactor_t *a,neo_genv_t *e,ga_call_t call);
+/* True when the next ga_anim_step ends the program (00427A's carry): no
+ * program, or the frame at the cursor ends in a one-update wait (0042F4,
+ * speed 0x100) followed by the end 004352, which a finished program
+ * repeats every update (004352 keeps +20). Read only (the port's C-down
+ * exit, src/gameplay.c mount_pad). */
+bool ga_anim_final_frame(const neo_gactor_t *a);
 void ga_palette(neo_gactor_t *a,uint16_t resource);           /* 009EA8 (slot = +1D++) */
 /* 011FF6 with D0 = 0: the descriptor drawn at the actor's projected words
  * (+3C/+40 less the +4D correction bits), attribute +14/+15, depth +1E. */

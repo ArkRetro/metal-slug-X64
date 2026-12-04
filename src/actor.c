@@ -27,7 +27,9 @@
 
 static msx_game_t game;
 static bool death_logged;
-static bool restart_was_down;
+/* R (the bomb, the arcade's C) still held from the test menu's L+R/Z+R
+ * combo: no bomb until it is released (docs/CONTROLES.md). */
+static bool bomb_held_from_menu;
 static bool diagnostics,diagnostics_was_down;
 static bool has_entry;
 static int32_t entry_x,entry_y,entry_vx,entry_vy;static bool entry_descent;
@@ -179,7 +181,7 @@ static void leave_mission(void) {
 }
 static void reset_game(void) {
     msx_diag_event(MSX_EV_RESET,game.flow.mission+1u,game.deaths,(uint32_t)game.camera);
-    if (pause.owner) {   /* a reset (R) from the pause: the game starts again (0153F0), fade and animation as before it */
+    if (pause.owner) {   /* a reset while paused (R no longer resets: docs/CONTROLES.md): the game starts again (0153F0), fade and animation as before it */
         neo_pause_input_t in={2,0,{1,0},{0,0}};uint8_t pressed[2]={0,0};
         neo_pause_turn(&pause,&in,pressed,&game.hud,&game.fade,&game.lspc);
         debugf("MSX PAUSE off (reset)\n");
@@ -586,7 +588,7 @@ static void selected_mission(void) {
     if (m==13u) {
         /* ENDING: the game's end from 01893E (the results 0570A0, the credits, the ranking and the title). */
         debugf("MSX MSELECT enter the ending (01893E)\n");
-        msx_game_test_ending(&game);restart_was_down=true;previous_animation=-1;scene_clock_reset(&simulation_clock);
+        msx_game_test_ending(&game);bomb_held_from_menu=true;previous_animation=-1;scene_clock_reset(&simulation_clock);
         return;
     }
     game.flow.mission=(uint16_t)(m-1u);neo_mission_start(&game.flow,(uint16_t)(m-1u));
@@ -601,7 +603,7 @@ static void selected_mission(void) {
      * camera list: 7FFF; MAME run4 149850), which the menu skipped. */
     if (m>=4u) game.world.ga_flags.limit700=0x7fff;
     if (!enter_mission()) {debugf("MSX MSELECT mission %u not loaded (explicit stop): Mission 1 restarts\n",m);reset_game();}
-    restart_was_down=true;   // R still held from the menu's L+R/Z+R: no reset until it is pressed again
+    bomb_held_from_menu=true;   // R still held from the menu's L+R/Z+R: no bomb until it is released
     previous_animation=-1;scene_clock_reset(&simulation_clock);
 }
 void actor_draw(surface_t *surface,joypad_inputs_t input) {
@@ -682,8 +684,7 @@ void actor_draw(surface_t *surface,joypad_inputs_t input) {
         debugf("MSX game over: mission restart (continues=%u)\n",game.continues);
         reset_game();previous_animation=-1;scene_clock_reset(&simulation_clock);
     }
-    if (input.btn.r && !restart_was_down) { reset_game();previous_animation=-1;scene_clock_reset(&simulation_clock);debugf("MSX reset\n"); }
-    restart_was_down=input.btn.r;
+    if (!input.btn.r) bomb_held_from_menu=false;
     uint8_t old_weapon=marco_weapons_id(&game.world.weapons,0),old_bombs=marco_weapons_bomb_count(&game.world.weapons,0);
     unsigned old_mounts=game.mounts,old_dismounts=game.dismounts,old_mount_stops=game.mount_stops;
     unsigned old_vehicle_stops=game.world.vehicle_stops,old_weapon_stops=game.weapon_stops,old_grenades=game.grenades,old_grenade_stops=game.grenade_stops,old_served=game.world.pickup.taken;
@@ -713,7 +714,7 @@ void actor_draw(surface_t *surface,joypad_inputs_t input) {
     if (select_new) {pause_select=true;start_new=false;}
     else if (!pause.owner && !can_select) pause_select=false;
     uint8_t pause_held=(uint8_t)((input.btn.d_up || stick_v>0?1u:0u)|(input.btn.d_down || stick_v<0?2u:0u)|(direction<0?4u:0u)|(direction>0?8u:0u)|
-        (input.btn.b?0x10u:0u)|(input.btn.a?0x20u:0u)|(input.btn.z?0x40u:0u));
+        (input.btn.b?0x10u:0u)|(input.btn.a?0x20u:0u)|(input.btn.r && !bomb_held_from_menu?0x40u:0u));
     bool was_paused=pause.owner!=0,run=true,turn_now=!was_paused && !(game.ticks&1u);
     unsigned pause_steps=0;
     if (was_paused) {
@@ -773,7 +774,9 @@ void actor_draw(surface_t *surface,joypad_inputs_t input) {
         uint32_t step_start=TICKS_READ();
         game.aim_up=input.btn.d_up || stick_v>0;
         game.crouch=input.btn.d_down || stick_v<0;
-        game.grenade=input.btn.z;   /* bomb (the arcade's C button) */
+        game.grenade=input.btn.r && !bomb_held_from_menu;   /* bomb (the arcade's C button) */
+        game.vehicle_exit=input.btn.c_down;                  /* riding: the exit without attack */
+        game.vehicle_attack_exit=input.btn.c_up;             /* riding: the original's A+B exit */
         int pilot_direction=direction;bool pilot_jump=input.btn.a || pending_a;
         msx_game_autopilot(&game,&pilot_direction,&pilot_jump);
 #if MSX_TEST_QUICK_END
@@ -943,15 +946,16 @@ void actor_draw(surface_t *surface,joypad_inputs_t input) {
      } else {
         vr=0;vh=0xffffu;armed=false;flicker=0;
         /* A rideable vehicle waiting for its rider (Camel 0345E0, SV-001
-         * 092B0E / 093D76, Slugnoid 096BA6): its projected +3C/+40 against
-         * the P1 node's, twice a second (tools/test_vehicle_damage_ares.py
-         * steers by it). */
-        if (!(game.ticks%30u)) for (unsigned i=0;i<NEO_WORLD_GACTORS;i++) {
+         * 092B0E / 093D76, Slugnoid 096A60 / 096BA6): its projected +3C/+40
+         * against the P1 node's, twice a second (tools/test_vehicle_damage_ares.py
+         * steers by it); the crank 095D6E of Mission 5 on its own line. */
+        if (!(game.ticks%30u)) for (unsigned i=0,seen=0;i<NEO_WORLD_GACTORS;i++) {
             const neo_gactor_t *v=&game.world.gactors[i];uint32_t r=v->active?ga_l(v,0):0;
-            if (r!=0x345e0u && r!=0x92b0eu && r!=0x93d76u && r!=0x96ba6u) continue;
+            bool crank=r==0x95d6eu;
+            if (!crank && (seen || (r!=0x345e0u && r!=0x92b0eu && r!=0x93d76u && r!=0x96a60u && r!=0x96ba6u))) continue;
             const uint8_t *pn=game.world.player_node[0];
-            debugf("MSX vehicle waiting routine=%06lx dx=%d dy=%d\n",(unsigned long)r,(int)(int16_t)(ga_w(v,0x3c)-(uint16_t)(pn[0x3c]<<8|pn[0x3d])),(int)(int16_t)(ga_w(v,0x40)-(uint16_t)(pn[0x40]<<8|pn[0x41])));
-            break;
+            debugf("MSX %s waiting routine=%06lx dx=%d dy=%d\n",crank?"crank":"vehicle",(unsigned long)r,(int)(int16_t)(ga_w(v,0x3c)-(uint16_t)(pn[0x3c]<<8|pn[0x3d])),(int)(int16_t)(ga_w(v,0x40)-(uint16_t)(pn[0x40]<<8|pn[0x41])));
+            if (!crank) seen=1;
         }
      }}
     /* B82: the riders the vehicles draw (Camel 034F96 table +72, Slugnoid

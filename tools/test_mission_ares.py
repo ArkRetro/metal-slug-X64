@@ -52,11 +52,11 @@ try:
         wait_for('MSX landed height=-40');time.sleep(.15);snap('on-roof');key('keydown','Right')
     wait_for('MSX checkpoint=640');press('a');snap('village-jump')
     wait_for('MSX observed region end');key('keyup','Right');key('keyup','b');snap('region-end')
-    press('e');time.sleep(.2);snap('reset');key('keydown','Left');press('a');snap('left-jump');key('keyup','Left')
+    press('e');time.sleep(.2);snap('bomb');key('keydown','Left');press('a');snap('left-jump');key('keyup','Left')
     time.sleep(1.5);press('Return');time.sleep(.2);snap('lab');press('Return');time.sleep(.2);snap('return')
     wait_for('misses=0')
     text=LOG.read_text()
-    for marker in ('MSX run-fire','MSX camera moving','MSX defeated=3','MSX reset'):
+    for marker in ('MSX run-fire','MSX camera moving','MSX defeated=3'):
         assert marker in text,marker
     if args.projectiles:
         for owner,direction in ((0,1),(0,-1),(1,-1)):

@@ -142,7 +142,8 @@ Detalle de contenido: `ESTADO.md`. Memoria: `MEMORY_OPTIMIZATION.md`,
   (columna 18, fila 26) y la música sigue. Detalle, captura y pruebas en
   [PAUSA.md](PAUSA.md).
 - Añadido de la N64: START hace de SELECT durante el juego (en la
-  continuación sigue siendo START); R reinicia también desde la pausa.
+  continuación sigue siendo START). R es la granada y ya no reinicia;
+  C-arriba / C-abajo salen del vehículo ([CONTROLES.md](CONTROLES.md)).
 
 ## Personajes: Marco, Tarma, Eri y Fio
 

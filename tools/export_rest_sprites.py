@@ -447,6 +447,9 @@ ROOTS=ROOTS+(0x281ee0,0x281f82)
 RESOURCES=RESOURCES+(0x851,)   # 869 is the +77 = 0 variant (0836DE), which Mission 5 never makes: no capture has it
 # Mission 5: the debris pieces 01CE50..01CE98 of the sewer gates' lists 0BBD78 / 0BBD8A (palettes 168 / 167, 01D1B0).
 RESOURCES=RESOURCES+(0x167,0x168)
+# Mission 2 stage 2: the debris pieces 01CF10..01CF34 (d1 = B..E, programs 01DF20: 22D83E / 22D894 / 22D8EA / 22D940;
+# palette F7, 01D0CC adds 0) of the obstacle 06851A's lists 0E1BF2 / 0E1C04 (06870A -> 01DA40): MAME capture ob1, slot 190 from 23136.
+RESOURCES=RESOURCES+(0xf7,)
 # Mission 5 street tank 08DCB2 / 08EB18 (22B / 347 by +89, flash 306), its flash 08EFFA (208) and shell 08F058 (373); the prizes
 # of class 0x55 the wrecked cars 050542 drop (892).
 ROOTS=ROOTS+(0x28aef0,0x28ad3a,0x28adf4,0x28b03c,0x28af3e,0x28b13a,0x28b250,0x28b366,0x28b5cc,0x28b6f6,0x28bcdc,0x28c10e,0x22d264,0x28c32c,

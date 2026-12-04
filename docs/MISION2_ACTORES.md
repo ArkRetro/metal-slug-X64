@@ -488,6 +488,56 @@ actualizaciones** (21237..21999), 5 borrados, igual a MAME; `hostage`,
 `mission2.pack` del cartucho no cambia (sus fuentes no están en todos los
 árboles).
 
+### Paleta `0F7` en el banco nativo: los cascotes del obstáculo `06851A` (carril W, 4-XII)
+
+**Síntoma.** En ares (Marco, M2 E2, cámara 1008, arma 6) 83 líneas `MSX
+native draw missing descriptor=0 palette=20 last=131938 palette_id=0F7`:
+no faltaba ningún descriptor, faltaba la **paleta** `0F7` en
+`scene_native_palettes` (se dibujaban con la `20E` de reserva).
+
+**De dónde sale (ROM).** El obstáculo `06851A` se rompe en `06870A`, que
+llama a `01DA40` con las listas `0E1BF2` / `0E1C04`; ambas contienen los
+cascotes `01CF10` / `01CF1C` / `01CF28` / `01CF34` (d1 = B..E,
+`move.w #$F7,d0`, `01D0CC`: `addi.w #0` y `009EA8`), cuyos programas son
+`01DF20`[B..E] = `22D83E` / `22D894` / `22D8EA` / `22D940`; sus
+descriptores son `1318E8..131A78` (entre ellos `131938`).
+
+**Captura y exportación** (MAME 0.264, `ob1` desde `sec02_20567`, la misma
+cadena de estados que la del rehén de arriba; el obstáculo se rompe en
+23129–23130):
+
+```sh
+export MSX_FULL_STATES=$C/states MSX_FULL_LOAD=sec02_20567 MSX_FULL_LOAD_FRAME=20567 MSX_FULL_GRID_TAP=0 \
+  MSX_FULL_FAMILY_ROOTS=6851a,685fe MSX_FULL_FAMILY_FROM=20600 MSX_FULL_VRAM_TRACE=1 MSX_FULL_FIRST_DUMP=22700 \
+  MSX_FULL_PERIOD=6 MSX_FULL_DENSE=1 MSX_FULL_LAST=23900
+sh tools/run_capture_fullgame.sh $C/ob1
+tools/export_rest_sprites.py ZIP $C/ob1@1ce08-1d300 --palette-capture $C/ob1 --roots-from 22d83e-22d941 --only --keep NADA \
+  --output ob1f7.json --report ob1f7-report.json
+# solo la paleta (los descriptores ya están en el banco)
+python3 -c "import json;d=json.load(open('ob1f7.json'));d['frames']=[];d['palettes']={'0xf7':d['palettes']['0xf7']};json.dump(d,open('pal0f7.json','w'))"
+tools/pack_add_actors.py romfs OUT --scene romfs/scene.pack build/scene_meta.h --add 1:pal0f7.json --resources f7
+cp OUT/scene_meta.h build/; touch src/scene_assets.c     # dato derivado: no va a git
+```
+
+- `export_rest_sprites.py` gana `0xF7` en `RESOURCES` (sin ella la
+  exportación no guarda la paleta). Exportación: 32 descriptores, 57
+  fotogramas, **45 626 píxeles iguales, 0 distintos**.
+- En `ob1` la `0F7` está asignada (tabla `1068EA`) en 56 volcados (ranura
+  190 desde 23136, luego 71), los 56 con los mismos 16 colores, iguales
+  a la paleta 0xF7 de la ROM (`palette_mix.py`, `plain(0xF7)`).
+- `pack_add_actors.py`: `scene.pack` y los seis packs de misión **sin
+  cambios** (bit a bit); `scene_meta.h` solo gana `{0xf7,256}`, la fila de
+  la paleta y `SCENE_PALETTE_COUNT` 256 → 257.
+- ares (`qa_play.py --place 0 --mission 2 --stage 1 --seconds 90 --fire
+  --jump 2 --back 12 --up 9 --bomb --lifebar --cont --crouch 17`): sin la
+  `0F7`, 83 líneas `palette_id=0F7` en la corrida de la QA (cámara 1008,
+  arma 6, obstáculo roto). Con ella, dos corridas con 0 líneas `native
+  draw missing`, pero **ninguna rompió el obstáculo** (cámara máx. 1095 y
+  864; el recorrido no es determinista) y otra sin ella tampoco llegó
+  (cámara máx. 631, 0 líneas). **Pendiente**: la prueba en juego con el
+  obstáculo roto (cartucho de pruebas con un guion de mando que lo rompa,
+  o el contador `MSX DIAG` de `actor.c` extendido a la `0F7`).
+
 ## Jefe de la etapa 3 `026254`
 
 Portado: [JEFE_MISION2.md](JEFE_MISION2.md) (`src/neo_m2boss.c`, familias
